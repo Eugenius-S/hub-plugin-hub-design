@@ -122,10 +122,13 @@ class Ctx:
         return next((d for d in self.dirs if name and name in d["names"]), None)
 
 
+DESIGNERS = ("designer", "graphic-designer", "logo-designer")   # UX/UI, banners and covers, marks: their designs share the designer's folder
+
+
 def designer_name(name):
-    """The designer and its helpers: designer, designer-<x> (its executors), hd-edits-<n> (the edit lane of Hub Design)."""
+    """A designer and its helpers: designer, graphic-designer, logo-designer, <one of them>-<x> (its executors), hd-edits-<n> (the edit lane)."""
     n = str(name or "")
-    return n == "designer" or n.startswith(("designer-", "hd-edits"))
+    return n in DESIGNERS or n.startswith(tuple(d + "-" for d in DESIGNERS) + ("hd-edits",))
 
 
 def direction_of(row, ctx):

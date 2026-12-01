@@ -1261,7 +1261,9 @@ def serve(port=PORT):
     return srv
 
 
-TIDY_AGENT = "designer"       # the session that places the designs layout.py could not place
+TIDY_AGENT = "designer"       # the session that places the designs layout.py could not place; one for all three designers: the list names the
+                              # author of each, "designer" puts a design of graphic-designer or logo-designer into the common designer folder
+                              # (layout.designer_name), and designer is the one of the three every hub has
 TIDY_AGAIN = 24 * 3600        # s: a design handed over is not handed over again sooner
 
 

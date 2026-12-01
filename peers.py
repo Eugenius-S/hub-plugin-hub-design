@@ -310,7 +310,7 @@ def place_label(path, title="", task_title=""):
 SERVICE_KEY, DESIGNER_KEY = "service:", "designer:"   # the two common folders go to the other machine as keys: it names them in its own language
 SERVICE_WORDS = {"cover", "icon", "icons", "preview", "stage", "test", "tests", "harness", "loader", "check"}
 SERVICE_DIRS = {"work-tmp", "hub-plugins", "temp", "tmp"}
-_DESIGNER = re.compile(r"^(?:designer|hd-edits)(?:-\d+)?$", re.I)
+_DESIGNER = re.compile(r"^(?:designer|graphic-designer|logo-designer|hd-edits)(?:-\d+)?$", re.I)   # UX/UI, banners and covers, marks
 
 
 def raw_words(s):
@@ -330,7 +330,7 @@ def is_service(path):
 
 
 def is_designer(session):
-    """The designer's own session and the lanes of its hand edits (the same rule as isDesigner of lib.js)."""
+    """The designers' own sessions (designer, graphic-designer, logo-designer) and the lanes of hand edits (the same rule as isDesigner of lib.js)."""
     return bool(_DESIGNER.match(str(session or "")))
 
 
