@@ -695,5 +695,15 @@ class Author(unittest.TestCase):
         self.assertEqual([d for t, d in self.out if t == "telegram.unpost"], [{"ref": ref}])
 
 
+class FirstAgents(unittest.TestCase):
+    """The agents the first question asks for: the UX/UI designer renamed to ux-ui-designer is still the designer (no hub code needed)."""
+
+    def test_the_renamed_ux_ui_designer_is_the_designer_the_question_asks_for(self):
+        import firstrun
+        self.assertEqual(firstrun.missing({"ux-ui-designer": {}, "writer": {}}), [])
+        self.assertEqual(firstrun.missing({"ux-ui-designer": {"kind": "hub"}, "writer": {}}), ["designer"])
+        self.assertEqual(firstrun.missing({"designer": {}}), ["writer"])
+
+
 if __name__ == "__main__":
     unittest.main()

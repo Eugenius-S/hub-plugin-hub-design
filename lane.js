@@ -6,6 +6,7 @@
 import { makeT } from "./i18n.js";
 
 export const KEY = "design_lane.designer";
+export const KEYS = ["design_lane.ux-ui-designer", KEY];   // the lane is keyed by the designer's session name: the renamed one first (peers.MAIN_DESIGNERS)
 export const NAME = "hd-edits";          // the lane sessions: hd-edits, hd-edits-2, ...
 export const NO_KEY = "hub-design:lane-no";
 
@@ -15,20 +16,21 @@ export const STR = {
     yes: "Yes",
     no: "No",
     asked: "Asked the hub to turn it on, waiting",
-    hub_text: "Hub Design: turn on the designer's edit lane - in hub.json \"design_lane\": {\"designer\": \"{name}\"} (Settings key {key}). Edits from the canvas then go at once to a separate executor.",
+    hub_text: "Hub Design: turn on the designer's edit lane - in hub.json \"design_lane\": {\"{author}\": \"{name}\"} (Settings key {key}). Edits from the canvas then go at once to a separate executor.",
   },
   ru: {
     ask: "Для нормальной работы дизайнера нужна отдельная линия правок: правки с холста сразу уходят отдельному исполнителю, не ждут очередь. Включить?",
     yes: "Да",
     no: "Нет",
     asked: "Попросили хаб включить, ждём",
-    hub_text: "Hub Design: включи линию правок дизайнера - в hub.json \"design_lane\": {\"designer\": \"{name}\"} (ключ настроек {key}). Правки с холста тогда сразу уходят отдельному исполнителю.",
+    hub_text: "Hub Design: включи линию правок дизайнера - в hub.json \"design_lane\": {\"{author}\": \"{name}\"} (ключ настроек {key}). Правки с холста тогда сразу уходят отдельному исполнителю.",
   },
 };
 export const t = makeT(STR);
 
 // the settings row of the hub snapshot: null - this hub has no edit lanes (an older core), do not ask
-export const row = (snap) => ((snap && snap.settings) || []).find((r) => r.key === KEY) || null;
+export const row = (snap) => { const rs = (snap && snap.settings) || []; return KEYS.map((k) => rs.find((r) => r.key === k)).find(Boolean) || null; };
+const keyOf = (snap) => (row(snap) || {}).key || KEY;
 export const isOn = (snap) => !!String((row(snap) || {}).value || "").trim();
 
 // the banner shows when the hub knows lanes, the lane is off and the owner has not said "No" here
@@ -79,10 +81,11 @@ export function createLaneAsk({ hub, hubName = () => "hub", store = globalThis.l
     }
     S.busy = true;
     paint();
-    const r = await hub.post("/api/settings/set", { key: KEY, value: NAME });
+    const key = keyOf(hub.snapshot());
+    const r = await hub.post("/api/settings/set", { key, value: NAME });
     if (!(r && r.error)) S.on = true;
     else {   // the whitelist said no (an old core, a locked setting) - the standard way left is to ask the hub
-      const h = await hub.post("/api/send", { session: hubName(), text: t("hub_text", { name: NAME, key: KEY }), action: true });
+      const h = await hub.post("/api/send", { session: hubName(), text: t("hub_text", { name: NAME, key, author: key.slice("design_lane.".length) }), action: true });
       S.asked = !(h && h.error);
     }
     S.busy = false;
