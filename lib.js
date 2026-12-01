@@ -1082,8 +1082,8 @@ export function isService(f) {
   if (/\.(?:svg|ico)$/.test(file) || parts.some((x) => SERVICE_DIRS.has(x))) return true;
   return [file.replace(/\.[^.]+$/, ""), parts[parts.length - 1] || ""].some((x) => rawWords(x).some((w) => SERVICE_WORDS.has(w)));
 }
-// the designer is the session of that name (and the lanes of its hand edits: designer-2, hd-edits-1); so is whoever saved the design into a project folder (design/<project>/)
-export const isDesigner = (f) => /^(?:designer|hd-edits)(?:-\d+)?$/i.test(String((f && f.session) || "")) || !!(f && projectOf(f.path));
+// the designer is the session of that name, graphic-designer or logo-designer (and the lanes of hand edits: designer-2, hd-edits-1); so is whoever saved the design into a project folder (design/<project>/)
+export const isDesigner = (f) => /^(?:designer|graphic-designer|logo-designer|hd-edits)(?:-\d+)?$/i.test(String((f && f.session) || "")) || !!(f && projectOf(f.path));
 // the top folder of a design: its direction, else the service folder, else the tile of its own task. The tile of a task that holds one design only is not
 // a folder (see layoutOf): that design goes to the designer's folder, or lies loose ("")
 export const topKeyOf = (f, dirs = [], taskRows = []) => homeOf(f, dirs, taskRows) || (isService(f) ? SERVICE_KEY : placeKeyOf(f, taskRows));

@@ -126,6 +126,22 @@ class Layout(unittest.TestCase):
         free = self.at("design", "kyoto", "story-1a", "index.html")
         self.assertIsNone(layout.task_folder(free, {"path": free, "session": "designer", "task": "d2"}, self.ctx))   # no direction
 
+    def test_the_graphic_and_logo_designers_and_their_executors_are_designers(self):
+        for name in ("graphic-designer", "graphic-designer-cover-sale", "logo-designer", "logo-designer-2", "designer-kolo", "hd-edits-1"):
+            self.assertTrue(layout.designer_name(name), name)
+        for name in ("graphic-designers", "logo", "matchbox-designer", "ads-bruno", ""):
+            self.assertFalse(layout.designer_name(name), name)
+
+    def test_designs_of_the_graphic_and_logo_designers_go_to_the_designs(self):
+        gd, ld = self.at("graphic-designer"), self.at("logo-designer")
+        ctx = layout.Ctx.from_sessions([{"name": "designer", "cwd": self.home}, {"name": "graphic-designer", "cwd": gd},
+                                        {"name": "logo-designer-mark", "cwd": ld}], [], self.ctx.tasks)
+        self.assertEqual(ctx.home, self.home)
+        banner = self.put(os.path.join(gd, "spring-sale", "banner.html"))
+        mark = self.put(os.path.join(ld, "acme", "mark.html"))
+        p = layout.plan([{"path": banner, "session": "graphic-designer"}, {"path": mark, "session": "logo-designer-mark"}], ctx)
+        self.assertEqual(self.moves(p), {banner: self.home + "/spring-sale/banner/index.html", mark: self.home + "/acme/mark/index.html"})
+
     def test_a_guess_by_the_name_moves_no_file_to_a_direction(self):
         a = self.put(self.at("design", "bruno-promo", "card.html"))
         p = layout.plan([{"path": a, "session": "designer"}], self.ctx)

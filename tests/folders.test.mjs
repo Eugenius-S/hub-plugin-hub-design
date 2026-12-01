@@ -401,6 +401,8 @@ test("service files and the designer's folder: covers, icons and test pages go t
   assert.equal(topKeyOf(f("/p/Ads/design/cover/index.html"), dirs, []), "/p/Ads");   // a direction owns it first
   assert.ok(isServiceKey(SERVICE_KEY) && isDesignerKey(DESIGNER_KEY) && !isServiceKey("/p/Ads"));
   assert.ok(isDesigner(f("/a", { session: "designer" })) && isDesigner(f("/a", { session: "hd-edits-2" })) && !isDesigner(f("/a", { session: "ads-a" })));
+  for (const s of ["graphic-designer", "graphic-designer-2", "logo-designer", "logo-designer-3"]) assert.ok(isDesigner(f("/a", { session: s })), s);
+  for (const s of ["graphic-designer-x", "matchbox-designer", "logo-designers"]) assert.ok(!isDesigner(f("/a", { session: s })), s);
   const rows = [
     f("/x/a/index.html", { session: "designer", title: "Poster" }),
     f("/x/b/index.html", { session: "ex1", title: "Banner" }),

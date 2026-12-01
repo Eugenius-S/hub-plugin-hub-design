@@ -200,9 +200,10 @@ class Layout(unittest.TestCase):
             self.assertFalse(peers.is_service(path), path)
 
     def test_the_designers_own_session_and_its_edit_lanes_are_the_designer(self):
-        for name in ("designer", "hd-edits", "hd-edits-3", "Designer-2"):
+        for name in ("designer", "hd-edits", "hd-edits-3", "Designer-2", "graphic-designer", "graphic-designer-2", "logo-designer",
+                     "logo-designer-3"):
             self.assertTrue(peers.is_designer(name), name)
-        for name in ("", None, "ads-a", "designer-x", "redesigner"):
+        for name in ("", None, "ads-a", "designer-x", "redesigner", "graphic-designer-x", "logo-designers", "matchbox-designer"):
             self.assertFalse(peers.is_designer(name), name)
 
 
