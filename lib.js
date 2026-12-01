@@ -1083,7 +1083,7 @@ export function isService(f) {
   return [file.replace(/\.[^.]+$/, ""), parts[parts.length - 1] || ""].some((x) => rawWords(x).some((w) => SERVICE_WORDS.has(w)));
 }
 // the designer is the session of that name, graphic-designer or logo-designer (and the lanes of hand edits: designer-2, hd-edits-1); so is whoever saved the design into a project folder (design/<project>/)
-export const isDesigner = (f) => /^(?:designer|graphic-designer|logo-designer|hd-edits)(?:-\d+)?$/i.test(String((f && f.session) || "")) || !!(f && projectOf(f.path));
+export const isDesigner = (f) => /^(?:ux-ui-designer|designer|graphic-designer|logo-designer|hd-edits)(?:-\d+)?$/i.test(String((f && f.session) || "")) || !!(f && projectOf(f.path));
 // the top folder of a design: its direction, else the service folder, else the tile of its own task. The tile of a task that holds one design only is not
 // a folder (see layoutOf): that design goes to the designer's folder, or lies loose ("")
 export const topKeyOf = (f, dirs = [], taskRows = []) => homeOf(f, dirs, taskRows) || (isService(f) ? SERVICE_KEY : placeKeyOf(f, taskRows));
@@ -1339,6 +1339,10 @@ export function saveLine(cwd, home = "") {
 }
 
 // who gets the edits of the open design: its author; no author (the path was only mentioned) - the designer if the hub has one, not the session we came from
+// the main designer among the hub's live sessions (names): ux-ui-designer (the UX/UI designer under its new name), else designer (a hub not yet renamed), else null;
+// the same rule as main_designer of peers.py
+export const MAIN_DESIGNERS = ["ux-ui-designer", "designer"];
+export const mainDesigner = (names) => { const have = new Set(names || []); return MAIN_DESIGNERS.find((n) => have.has(n)) || null; };
 export const whoGets = (author, current, ok, dflt = "designer") => author || (ok && ok.has(dflt) ? dflt : current);
 // where the manual edits of a design go by themselves: to its author whoever the chat at the bottom is with (the chat is a talk, the edits are the author's work)
 export const editsTo = (file, authorOf, current, ok, dflt = "designer") => whoGets(file ? authorOf(file) : "", current, ok, dflt);
@@ -1445,7 +1449,7 @@ export function exitTarget(session, known, back, id) {
 
 // specialists without whom Hub Design works incompletely - one place; installed from the specialists catalog (`specialists install <name>`)
 export const NEEDED = [
-  { name: "designer", need: "required", get title() { return tr("t_designer"); } },
+  { name: "designer", also: ["ux-ui-designer"], need: "required", get title() { return tr("t_designer"); } },   // also: the same agent renamed (firstrun.py ALSO)
   { name: "writer", need: "required", get title() { return tr("t_writer"); } },
 ];
 export const ASK_TTL = 30 * 60 * 1000;   // "asked the hub" lasts this long, then "Install" again
@@ -1454,7 +1458,7 @@ export const hubName = (sessions) => ((sessions || []).find((s) => s.kind === "h
 // who is missing from the hub: NEEDED rows with the state "ask" (can be asked) or "wait" (asked, waiting - until the session appears in the snapshot)
 export function lacking(sessions, asked = {}, now = Date.now(), needed = NEEDED) {
   const have = new Set((sessions || []).filter((s) => s.kind !== "hub").map((s) => s.name));
-  return needed.filter((n) => !have.has(n.name)).map((n) => ({ ...n, state: asked[n.name] && now - asked[n.name] < ASK_TTL ? "wait" : "ask" }));
+  return needed.filter((n) => ![n.name, ...(n.also || [])].some((x) => have.has(x))).map((n) => ({ ...n, state: asked[n.name] && now - asked[n.name] < ASK_TTL ? "wait" : "ask" }));
 }
 export const bannerText = (n) => tr("banner", { title: n.title });
 

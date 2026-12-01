@@ -127,7 +127,8 @@ class Layout(unittest.TestCase):
         self.assertIsNone(layout.task_folder(free, {"path": free, "session": "designer", "task": "d2"}, self.ctx))   # no direction
 
     def test_the_graphic_and_logo_designers_and_their_executors_are_designers(self):
-        for name in ("graphic-designer", "graphic-designer-cover-sale", "logo-designer", "logo-designer-2", "designer-kolo", "hd-edits-1"):
+        for name in ("graphic-designer", "graphic-designer-cover-sale", "logo-designer", "logo-designer-2", "designer-kolo", "hd-edits-1",
+                     "ux-ui-designer", "ux-ui-designer-promo"):
             self.assertTrue(layout.designer_name(name), name)
         for name in ("graphic-designers", "logo", "matchbox-designer", "ads-bruno", ""):
             self.assertFalse(layout.designer_name(name), name)
@@ -141,6 +142,19 @@ class Layout(unittest.TestCase):
         mark = self.put(os.path.join(ld, "acme", "mark.html"))
         p = layout.plan([{"path": banner, "session": "graphic-designer"}, {"path": mark, "session": "logo-designer-mark"}], ctx)
         self.assertEqual(self.moves(p), {banner: self.home + "/spring-sale/banner/index.html", mark: self.home + "/acme/mark/index.html"})
+
+    def test_the_home_is_the_folder_of_the_ux_ui_designer_when_it_lives_else_of_the_designer(self):
+        ux = self.at("ux")
+        both = [{"name": "designer", "cwd": self.home}, {"name": "ux-ui-designer", "cwd": ux}, {"name": "graphic-designer", "cwd": self.at("gd")}]
+        ctx = layout.Ctx.from_sessions(both, [], {})
+        self.assertEqual((ctx.main, ctx.home), ("ux-ui-designer", ux))
+        gone = [{**both[0]}, {**both[1], "state": "removed"}, both[2]]   # a removed session is not the main designer
+        ctx = layout.Ctx.from_sessions(gone, [], {})
+        self.assertEqual((ctx.main, ctx.home), ("designer", self.home))
+        ctx = layout.Ctx.from_sessions([both[1], both[2]], [], {})
+        self.assertEqual((ctx.main, ctx.home), ("ux-ui-designer", ux))
+        ctx = layout.Ctx.from_sessions([both[2]], [], {})
+        self.assertEqual((ctx.main, ctx.home), (None, self.at("gd")))   # no main designer: the first designer's folder, as before
 
     def test_a_guess_by_the_name_moves_no_file_to_a_direction(self):
         a = self.put(self.at("design", "bruno-promo", "card.html"))

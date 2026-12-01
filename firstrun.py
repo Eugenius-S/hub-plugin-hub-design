@@ -11,6 +11,7 @@ the covers are moving previews of ~1.4 MB each and most of it)."""
 REF = "hd:first"                     # the ref of the Telegram post: a press comes back signed ext:hub-design with this ref
 CHOICES = ("yes", "no", "settings")
 AGENTS = ("designer", "writer")      # without them Hub Design works half-way (the page installs them with a button; the same names as NEEDED in lib.js)
+ALSO = {"designer": ("ux-ui-designer",)}  # a hub that renamed the agent has it under the new name (peers.MAIN_DESIGNERS)
 FACTS = {"styles": 2058, "gb": 2.1, "hours": "2-3"}
 
 STR = {
@@ -58,7 +59,8 @@ def choice_of(button):
 def missing(sessions):
     """The needed agents that are not in the hub: sessions - the hub state's {name: session}; the hub's own session is not an agent."""
     sessions = sessions if isinstance(sessions, dict) else {}
-    return [n for n in AGENTS if n not in sessions or (sessions[n] or {}).get("kind") == "hub"]
+    have = lambda n: n in sessions and (sessions[n] or {}).get("kind") != "hub"
+    return [n for n in AGENTS if not any(have(x) for x in (n,) + ALSO.get(n, ()))]
 
 
 def text(lang, sources, lack):

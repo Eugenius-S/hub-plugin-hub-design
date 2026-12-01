@@ -89,30 +89,35 @@ def kind_ok(path):
 
 # --- the context: directions, the designer's folder, tasks ---------------------------------------------------------------------------------
 class Ctx:
-    """dirs: [{key, cwd, label, names}]; designers: {session name: cwd} of the designer sessions; tasks: {id: {title, by, who}}."""
+    """dirs: [{key, cwd, label, names}]; designers: {session name: cwd} of the designer sessions; tasks: {id: {title, by, who}};
+    live: the names of the designer sessions that are not removed (None - all of designers). main - the main designer (peers.main_designer: ux-ui-designer,
+    else designer), home - its folder."""
 
-    def __init__(self, dirs=(), designers=None, tasks=None):
+    def __init__(self, dirs=(), designers=None, tasks=None, live=None):
         self.dirs = [dict(d) for d in dirs]
         self.designers = dict(designers or {})
         self.tasks = dict(tasks or {})
-        self.home = self.designers.get("designer") or next(iter(self.designers.values()), None)
+        self.main = peers.main_designer(self.designers if live is None else [n for n in live if n in self.designers])
+        self.home = self.designers.get(self.main) or next(iter(self.designers.values()), None)
         self.pairs = [(d["key"], d["label"]) for d in self.dirs]
         self.names = {d["key"]: list(d["names"]) for d in self.dirs}
 
     @classmethod
     def from_sessions(cls, sessions, directions, tasks=None):
         by = {}
-        designers = {}
+        designers, live = {}, []
         for s in sessions or []:
             if not isinstance(s, dict) or not s.get("cwd") or s.get("kind") == "hub":
                 continue
             if designer_name(s.get("name")):
                 designers[s["name"]] = s["cwd"]
+                if s.get("state") != "removed":
+                    live.append(s["name"])
             if s.get("name") in (directions or ()) or s.get("role") == "worker":
                 d = by.setdefault(peers._key(s["cwd"]), {"key": peers._key(s["cwd"]), "cwd": s["cwd"], "names": []})
                 d["names"].append(s.get("name") or "")
         dirs = [{**d, "label": d["names"][0] if len(d["names"]) == 1 else (d["key"].rsplit("/", 1)[-1] or d["names"][0])} for d in by.values()]
-        return cls(dirs, designers, tasks)
+        return cls(dirs, designers, tasks, live)
 
     def by_label(self, label):
         hits = [d for d in self.dirs if d["label"] == label]
@@ -122,7 +127,7 @@ class Ctx:
         return next((d for d in self.dirs if name and name in d["names"]), None)
 
 
-DESIGNERS = ("designer", "graphic-designer", "logo-designer")   # UX/UI, banners and covers, marks: their designs share the designer's folder
+DESIGNERS = ("ux-ui-designer", "designer", "graphic-designer", "logo-designer")   # UX/UI (new and old name), banners and covers, marks: their designs share the designer's folder
 
 
 def designer_name(name):

@@ -201,10 +201,16 @@ class Layout(unittest.TestCase):
 
     def test_the_designers_own_session_and_its_edit_lanes_are_the_designer(self):
         for name in ("designer", "hd-edits", "hd-edits-3", "Designer-2", "graphic-designer", "graphic-designer-2", "logo-designer",
-                     "logo-designer-3"):
+                     "logo-designer-3", "ux-ui-designer", "ux-ui-designer-2"):
             self.assertTrue(peers.is_designer(name), name)
-        for name in ("", None, "ads-a", "designer-x", "redesigner", "graphic-designer-x", "logo-designers", "matchbox-designer"):
+        for name in ("", None, "ads-a", "designer-x", "redesigner", "graphic-designer-x", "logo-designers", "matchbox-designer", "ux-ui-designers"):
             self.assertFalse(peers.is_designer(name), name)
+
+    def test_the_main_designer_is_the_ux_ui_designer_if_the_hub_has_it_else_the_designer(self):
+        self.assertEqual(peers.main_designer(["writer", "designer", "ux-ui-designer"]), "ux-ui-designer")
+        self.assertEqual(peers.main_designer(["writer", "designer", "graphic-designer"]), "designer")
+        self.assertIsNone(peers.main_designer(["writer", "graphic-designer", "ux-ui-designer-2"]))
+        self.assertIsNone(peers.main_designer(None))
 
 
 class Read(unittest.TestCase):

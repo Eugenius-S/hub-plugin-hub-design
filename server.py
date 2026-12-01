@@ -1261,9 +1261,11 @@ def serve(port=PORT):
     return srv
 
 
-TIDY_AGENT = "designer"       # the session that places the designs layout.py could not place; one for all three designers: the list names the
-                              # author of each, "designer" puts a design of graphic-designer or logo-designer into the common designer folder
-                              # (layout.designer_name), and designer is the one of the three every hub has
+TIDY_AGENT = "designer"       # the session that places the designs layout.py could not place, when the hub has no main designer live (the core
+                              # still routes the old name of a renamed one); else the main designer (ctx.main: ux-ui-designer, else designer). One for
+                              # all designers: the list names the author of each, the main designer puts a design of graphic-designer or logo-designer
+                              # into the common designer folder (layout.designer_name), and it is the one of them every hub has. "designer" in the
+                              # "directions" of unclear.json is the token of that common folder (layout.plan), not a session name
 TIDY_AGAIN = 24 * 3600        # s: a design handed over is not handed over again sooner
 
 
@@ -1307,7 +1309,7 @@ def hand_over(unclear, rows, ctx, now=None):
             f"\"designer\" for your own folder) and a short Latin folder name for its task, write {answer} as "
             '{"designs": {"<path>": {"direction": "<direction>", "task": "<folder>"}}} (designs of one task - one folder name) and run: '
             f"{cmd} . It moves them as one action the owner can undo from the start screen; it prints the undo command too. Reply to the owner in one line.")
-    if not tell_session(TIDY_AGENT, text):
+    if not tell_session(getattr(ctx, "main", None) or TIDY_AGENT, text):
         return 0
     for u in todo:
         seen[layout.key(u["path"])] = now

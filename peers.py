@@ -310,7 +310,15 @@ def place_label(path, title="", task_title=""):
 SERVICE_KEY, DESIGNER_KEY = "service:", "designer:"   # the two common folders go to the other machine as keys: it names them in its own language
 SERVICE_WORDS = {"cover", "icon", "icons", "preview", "stage", "test", "tests", "harness", "loader", "check"}
 SERVICE_DIRS = {"work-tmp", "hub-plugins", "temp", "tmp"}
-_DESIGNER = re.compile(r"^(?:designer|graphic-designer|logo-designer|hd-edits)(?:-\d+)?$", re.I)   # UX/UI, banners and covers, marks
+_DESIGNER = re.compile(r"^(?:ux-ui-designer|designer|graphic-designer|logo-designer|hd-edits)(?:-\d+)?$", re.I)   # UX/UI, banners and covers, marks
+MAIN_DESIGNERS = ("ux-ui-designer", "designer")   # the UX/UI designer under its new name first, then the old one (a hub not yet renamed)
+
+
+def main_designer(names):
+    """The main designer among the hub's live sessions (gets the edits by default, places the designs, its folder is home): ux-ui-designer if the
+    hub has it, else designer; neither - None (the same rule as mainDesigner of lib.js)."""
+    have = set(names or ())
+    return next((n for n in MAIN_DESIGNERS if n in have), None)
 
 
 def raw_words(s):
@@ -330,7 +338,7 @@ def is_service(path):
 
 
 def is_designer(session):
-    """The designers' own sessions (designer, graphic-designer, logo-designer) and the lanes of hand edits (the same rule as isDesigner of lib.js)."""
+    """The designers' own sessions (ux-ui-designer, designer, graphic-designer, logo-designer) and the lanes of hand edits (the same rule as isDesigner of lib.js)."""
     return bool(_DESIGNER.match(str(session or "")))
 
 

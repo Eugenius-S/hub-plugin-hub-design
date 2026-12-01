@@ -7,7 +7,7 @@ import { ASK_TTL, basedOnText, newDesignPrefix, PROPS, SWATCHES, inkOn, canvasPo
   goneText, foldChange, createSteps, hasEffect, htmlAuthored, htmlPaths, mergeAuthors, KNOWN_MAX, hubName, installText, isGone, lacking, mergeTimeline, message, nextSpot, recentHtml, recipientOf, whoGets, editsTo, searchOrder, selectedLine, timelineQuery, toolMode, windowHeight, fitHeight, autoSig, createAuto, pageMarks, transientFail, retryWait,
   describeTweak, directionDirs, dirKeyOf, saveDirOf, saveLine, isProjectKey, projectOfKey, projectDir, taskLine, normTweaks, withProbe, ownColor, toHex, isBuiltin, BUILTINS, builtinShow, builtinValue, tweakApply, tweakBase, tweakEffect, tweakValue, wroteAt, writable, markWritten, markUnwritten } from "./lib.js";
 import { createCanvas } from "./canvas.js";
-import { designLink, designPathOf, spread, styleLine, waitFresh, moveAll, handoffHome } from "./lib.js";
+import { designLink, designPathOf, spread, styleLine, waitFresh, moveAll, handoffHome, mainDesigner } from "./lib.js";
 import { chosen, createStyles, t as ts } from "./styles.js";
 import { mountCards } from "./card.js";
 import { createDashboard, createNeed, isStub, keyed, stubText } from "./dashboard.js";
@@ -159,7 +159,7 @@ const STORE = "hub-design:";
 const CHAT_DRAFT = STORE + "chat-draft";
 const CHAT_SENDS = STORE + "chat-sends";
 const OLD_STORE = "design-canvas:";   // keys before 0.2.0 (the plugin was called design-canvas): picked up once
-const DEFAULT_SESSION = "designer";
+const DEFAULT_SESSION = "designer";   // before the snapshot comes and on a hub with no main designer (the core still routes the old name of a renamed one)
 const HOLD = "Hub Design";
 const PROP_LIST = [...new Set(PROPS.flatMap((g) => g.rows.flat().map((f) => f.p)))];
 
@@ -176,6 +176,9 @@ const P = {
   alive: null, items: [], rev: -1, epoch: null, busy: false, note: "", sel: null, hist: {}, colors: {}, lastEdit: "", shown: false, handoff: null, autoTries: 0,
   authors: [], known: [], histSeq: {}, histAt: 0, opened: {}, have: {}, times: {}, ok: new Set(), hubs: new Set(), registry: [], tasks: [], regAt: 0, peers: [], peersAt: 0, peersSig: "", regAuthors: [], regReady: false, picked: {}, found: {}, pinned: null, home: true, preset: null, asked: {}, homeWho: null, back: "", openFrom: null, sent: 0, origin: "", originNew: false, style: null,
 };
+
+// the main designer among the hub's live sessions: ux-ui-designer, else designer (mainDesigner of lib.js, the same rule as peers.main_designer)
+const mainSession = () => mainDesigner([...P.ok]) || DEFAULT_SESSION;
 
 globalThis.__hubDesign = () => P;   // for checks in the sandbox: the batch and the view state
 
@@ -194,7 +197,7 @@ export default function register(h) {
   addEventListener("message", onFrame);
   // the settings tab "Hub Design: styles": a pasted link is downloaded into the local style library (fetcher.py of the plugin process)
   // the task for the designer (previews of the styles that came without one) goes through the hub like the "Install" button
-  const askDesigner = (text) => hub.post("/api/send", { session: "designer", text, action: true });
+  const askDesigner = (text) => hub.post("/api/send", { session: mainSession(), text, action: true });
   // the question of the first start (what is preinstalled, how long and how much the download takes): a card over the page until it is answered; in Telegram too
   const first = createFirstRun({ hub, base: origin, local, agents: () => lackNow().filter((n) => n.need === "required"), install });
   document.body.append(first.node);
@@ -503,7 +506,7 @@ function taskSaveLine() {
 }
 // the working folder of the designer: a design without a direction goes into <it>/<task>/
 function designerHome() {
-  const s = ((hub.snapshot() || {}).sessions || []).find((x) => x && x.name === "designer");
+  const s = ((hub.snapshot() || {}).sessions || []).find((x) => x && x.name === mainSession());
   return (s && s.cwd) || "";
 }
 const withSave = (text) => { const l = taskSaveLine() || saveLine(saveFolder(), designerHome()); return l ? text + "\n\n" + l : text; };
@@ -1235,7 +1238,7 @@ async function sendOne(pin) {
 const laneFile = (items) => (items.find((x) => x && x.file) || {}).file || P.lastEdit || P.focus || "";
 const autoItems = () => ({ changes: draftChanges().filter(hasEffect), tweaks: draftTweaks(), drawings: draftDrawings() });
 const auto = createAuto({ fire: () => autoSend() });
-const autoTo = (file) => (P.pinned && P.pinned.focus === P.focus ? P.session : editsTo(file, authorOf, P.session, P.ok, DEFAULT_SESSION));   // picked by hand in the recipient selector wins; else the author
+const autoTo = (file) => (P.pinned && P.pinned.focus === P.focus ? P.session : editsTo(file, authorOf, P.session, P.ok, mainSession()));   // picked by hand in the recipient selector wins; else the author
 async function autoSend() {
   if (P.busy) return auto.retry(1000);
   const sig = auto.sig();
@@ -1271,7 +1274,7 @@ const authorOf = (file) => recipient(file).session;
 // "Design from this": a document (pdf, svg) on the canvas becomes the basis of a new design - the designer gets the words and the path
 async function basedOn(path) {
   if (P.busy) return;
-  const to = P.ok.has(DEFAULT_SESSION) ? DEFAULT_SESSION : P.session;   // a design is the designer's job
+  const to = mainDesigner([...P.ok]) || P.session;   // a design is the designer's job
   if (!to) { P.note = tr("pick_to"); return paint(); }
   P.busy = true;
   paint();
@@ -1285,10 +1288,11 @@ async function basedOn(path) {
 const home = () => P.home || !P.frames.length;
 function wanted() {
   if (restoredChatTo) return restoredChatTo;
-  if (home()) return P.homeWho || (P.preset && P.preset.to) || DEFAULT_SESSION;
+  const kind = P.preset && P.preset.to;   // the presets name the designer by the old name: the main designer of this hub stands for it
+  if (home()) return P.homeWho || (kind && kind !== DEFAULT_SESSION ? kind : mainSession());
   if (P.pinned && P.pinned.focus === P.focus) return P.session;   // chosen by hand — keep it while the same design is open
   P.pinned = null;
-  return whoGets(P.focus && authorOf(P.focus), P.session, P.ok, DEFAULT_SESSION);   // the hub and its developer are not filled in on their own
+  return whoGets(P.focus && authorOf(P.focus), P.session, P.ok, mainSession());   // the hub and its developer are not filled in on their own
 }
 // who wrote the file when the live feed has no record: page back through the session history (/api/history), first those who named the file and the designer
 const looked = new Map();   // path → when we looked (once per 10 min)
@@ -1296,7 +1300,7 @@ async function ensureAuthor(file) {
   if (!file || recipient(file).how === "wrote" || recipient(file).how === "picked") return;
   if (Date.now() - (looked.get(file) || 0) < 600000) return;
   looked.set(file, Date.now());
-  const { near, far } = searchOrder(file, P.authors, [...P.ok], DEFAULT_SESSION);
+  const { near, far } = searchOrder(file, P.authors, [...P.ok], mainSession());
   const budget = { n: 24 };
   for (const [names, pages] of [[near, 6], [far, 2]]) {
     for (const name of names) {
@@ -1627,7 +1631,8 @@ function paint() {
   // to whom: the hub's agents and sessions, the designer first
   const names = (snap.sessions || []).filter((s) => s.kind !== "hub" && s.role !== "executor").map((s) => s.name);
   if (!names.includes(P.session)) names.unshift(P.session);
-  names.sort((a, b) => (a === DEFAULT_SESSION ? -1 : b === DEFAULT_SESSION ? 1 : 0));
+  const lead = mainSession();
+  names.sort((a, b) => (a === lead ? -1 : b === lead ? 1 : 0));
   const whoSig = names.join("|") + "#" + P.session;
   if (ui.last.who !== whoSig) {
     ui.last.who = whoSig;

@@ -1345,7 +1345,7 @@ class Select(unittest.TestCase):
         self.assertEqual(r.status, 400)
         self.assertTrue(os.path.isfile(self.page))
 
-    def tidy_world(self):
+    def tidy_world(self, designer="designer"):
         """Two designs in the designer's folder: one of a task of a direction (it can be placed), one with no task (it cannot). The layout reads these, not the hub."""
         import layout
         base = os.path.join(OUT, "tidy")
@@ -1360,9 +1360,9 @@ class Select(unittest.TestCase):
             with open(f, "w", encoding="utf-8") as h:
                 h.write("<p>x</p>")
             os.utime(f, (1, 1))
-        ctx = layout.Ctx([{"key": ads, "cwd": ads, "label": "ads-bruno", "names": ["ads-bruno"]}], {"designer": home},
-                         {"d1": {"title": "Black Friday poster", "by": "ads-bruno", "who": "designer"}})
-        rows = [{"path": a, "session": "designer", "task": "d1"}, {"path": b, "session": "designer", "task": ""}]
+        ctx = layout.Ctx([{"key": ads, "cwd": ads, "label": "ads-bruno", "names": ["ads-bruno"]}], {designer: home},
+                         {"d1": {"title": "Black Friday poster", "by": "ads-bruno", "who": designer}})
+        rows = [{"path": a, "session": designer, "task": "d1"}, {"path": b, "session": designer, "task": ""}]
         old = (layout.gather, server.tell_session)
         sent = []
         layout.gather = lambda state: (rows, ctx, [])
@@ -1388,6 +1388,12 @@ class Select(unittest.TestCase):
         r, back = self.call("undo", {"id": d["id"]})
         self.assertEqual((r.status, back["restored"]), (200, 1))
         self.assertTrue(os.path.isfile(a))
+
+    def test_a_hub_with_the_ux_ui_designer_hands_the_rest_to_it(self):
+        a, b, ads, sent = self.tidy_world("ux-ui-designer")
+        r, d = self.call("tidy", {})
+        self.assertEqual((r.status, len(d["moved"]), d["asked"]), (200, 1, 1))
+        self.assertEqual([s for s, _ in sent], ["ux-ui-designer"])
 
     def test_a_second_press_does_not_ask_the_designer_again_and_a_foreign_origin_is_refused(self):
         a, b, ads, sent = self.tidy_world()
