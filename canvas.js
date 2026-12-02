@@ -10,6 +10,9 @@ export const STR = {
   en: {
     shape_free: "Pencil", shape_arrow: "Arrow", shape_rect: "Rectangle", shape_oval: "Oval",
     frame_loading: "Loading the design…",
+    frame_slow: "The design did not load in {s} s: the Hub Design process does not answer. Retry; if it fails again, restart the plugin.",
+    frame_broken: "The design did not open on the canvas: the Hub Design process did not give the page. Retry; if it fails again, restart the plugin.",
+    frame_retry: "Retry",
     err_one: "Error in the design", err_many: "Errors in the design: {n}",
     err_draft: "Added to edits", err_sent: "Sent to the designer", err_ask: "Ask the designer to fix",
     err_title: "Add the errors to the edits for the designer",
@@ -32,6 +35,9 @@ export const STR = {
   ru: {
     shape_free: "Карандаш", shape_arrow: "Стрелка", shape_rect: "Прямоугольник", shape_oval: "Овал",
     frame_loading: "Загружаю макет…",
+    frame_slow: "Макет не загрузился за {s} с: процесс Hub Design не отвечает. Повтори; не выйдет снова, перезапусти плагин.",
+    frame_broken: "Макет не открылся на холсте: процесс Hub Design не отдал страницу. Повтори; не выйдет снова, перезапусти плагин.",
+    frame_retry: "Повторить",
     err_one: "Ошибка в макете", err_many: "Ошибок в макете: {n}",
     err_draft: "Добавлено в правки", err_sent: "Отправлено дизайнеру", err_ask: "Попросить исправить",
     err_title: "Добавить ошибки в правки дизайнеру",
@@ -58,6 +64,8 @@ const FRAME_SIZES = SIZES.filter((s) => s.w);
 const ZOOM_STEPS = [0.1, 0.25, 0.5, 1, 2];
 const TOOL_KEYS = { v: "select", h: "hand", t: "text", c: "comment", p: "pencil", r: "shape" };
 const BAR_GAP = 12;
+const LOAD_MS = 15000;   // a design frame that has not loaded by then shows a failure with "Retry" (a local design loads in well under a second)
+const READY_MS = 5000;   // a loaded design page answers the canvas at once; silence - the frame holds no design (an error reply, a refused frame)
 const SHAPES = { pencil: [["free", "free"], ["arrow", "arrow"]], shape: [["rect", "rect"], ["oval", "oval"]] };   // [id, icon]; the name is t("shape_<id>")
 
 export function createCanvas(app) {
@@ -300,10 +308,46 @@ export function createCanvas(app) {
     const iframe = el("iframe", "hdc-iframe");
     iframe.setAttribute("title", nameOf(f.path));
     const ep = { id: "f:" + f.path, path: f.path, iframe, external: true, ready: false };
-    // until the document is loaded the iframe is a bare white box: a line says what is going on
+    // until the document is loaded the iframe is a bare white box: a line says what is going on. Not forever: a process that does not
+    // answer (LOAD_MS) or a design page that loaded without the canvas agent (an error reply instead of the page, READY_MS) turns the
+    // line into a failure with its reason and "Retry" (0.46.9: "Loading the design…" hung with no way out)
     const wait = el("div", "hdc-wait", t("frame_loading"));
-    const done = () => wait.remove();
-    iframe.addEventListener("load", () => { done(); app.hello(ep); });
+    let timer = 0;
+    const done = () => { clearTimeout(timer); wait.remove(); };
+    const fail = (why) => {
+      clearTimeout(timer);
+      const n = fr.get(f.path);
+      if (!n || !box.isConnected) return;
+      const box2 = el("div", "hdc-fail");
+      box2.append(el("div", "hdc-fail-msg", why === "slow" ? t("frame_slow", { s: Math.round(LOAD_MS / 1000) }) : t("frame_broken")));
+      const again = btn("btn small", "", "", () => retry());
+      again.textContent = t("frame_retry");
+      box2.append(again);
+      box2.addEventListener("pointerdown", (e) => e.stopPropagation());
+      box.querySelectorAll(".hdc-fail").forEach((x) => x.remove());
+      wait.remove();
+      box.append(box2);
+    };
+    const arm = () => { clearTimeout(timer); timer = setTimeout(() => fail("slow"), LOAD_MS); };
+    const retry = () => {
+      const n = fr.get(f.path);
+      if (!n) return;
+      box.querySelectorAll(".hdc-fail").forEach((x) => x.remove());
+      if (n.iframe !== iframe) return void reloadFrame(f.path);   // a later version took the frame's place: reload it the usual way
+      box.append(wait);
+      n.ep.ready = false;
+      n.iframe.src = app.fileUrl(f.path) + "&t=" + Date.now();
+      arm();
+    };
+    // the empty document of a frame without its address yet: same-origin and readable, the design (another port) never is
+    const blank = () => { try { return iframe.contentWindow.location.href === "about:blank"; } catch { return false; } };
+    iframe.addEventListener("load", () => {
+      if (blank()) return;
+      done();
+      app.hello(ep);
+      // a design page says "ready" through its agent at once; silence means the frame holds something else (the process's error reply)
+      if (!isDocument(f.path) && /\.html?$/i.test(f.path)) timer = setTimeout(() => { if (!ep.ready) fail("broken"); }, READY_MS);
+    });
     iframe.addEventListener("error", done);
     box.append(iframe, wait);
     world.append(box);
@@ -364,7 +408,7 @@ export function createCanvas(app) {
     const n = { box, iframe, label, title, err, ep, gone, goneMsg, shown: false, next: null };
     fr.set(f.path, n);
     app.register(ep);
-    if (!isGone(app.fileState(f.path))) { iframe.src = app.fileUrl(f.path) + "&t=" + Date.now(); n.shown = true; } else done();
+    if (!isGone(app.fileState(f.path))) { iframe.src = app.fileUrl(f.path) + "&t=" + Date.now(); n.shown = true; arm(); } else done();
     return n;
   }
   function dropFrame(path) {

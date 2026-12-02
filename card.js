@@ -1,6 +1,6 @@
 // Cards of designs, documents and videos in the chat feed. A design (.html), a document (.pdf, .svg) or a video (mp4/mov/webm/gif) that a session
 // sent as a file (hub send-file) or named by a full path in its reply becomes a card in the feed: a tile with a preview, a name, "Hub Design · agent",
-// the "Open in Hub Design" button, "share" and "Hide". A click on a card opens the file in Hub Design. Pictures are not cards. The feed is rebuilt from core snapshots, so the card nodes and everything asynchronous
+// "Open" (the page itself in a new tab), "Hub Design" (the canvas), "share" and "Hide". A click on a card opens the page like "Open". Pictures are not cards. The feed is rebuilt from core snapshots, so the card nodes and everything asynchronous
 // (title, shot - failures too) are kept in the page memory: a repaint takes the ready result, with no flicker and no requests.
 import { CARD_MAX, cardKind, cardName, cardText, hideToggle, isAbsPath, isCopy, pathFromHref } from "./lib.js";
 
@@ -108,8 +108,8 @@ async function copy(text) {
   return ok;
 }
 
-// the file as a link in the reply opens it: in the hub's Files, in a new tab
-const openPlain = (path) => window.open(cfg.files(path), "_blank", "noopener");
+// "Open", a click on the card, Enter: the page itself in a new tab (cfg.page), the hub's Files only without it
+const openPlain = (path) => window.open((cfg.page || cfg.files)(path), "_blank", "noopener");
 
 function build(path, kind, who) {
   const T = cardText(cfg.lang());
@@ -126,7 +126,7 @@ function build(path, kind, who) {
   text.append(el("div", "hdcard-title", cardName(path)), el("div", "hdcard-sub", [T.by, who || null].filter(Boolean).join(" · ")));
   const head = el("div", "hdcard-head");
   head.append(tile, text);
-  // "Open" - the file as is, in the hub's Files (the same as a click on the card); "Hub Design" - on the canvas
+  // "Open" - the page itself in a new tab, full screen (the same as a click on the card); "Hub Design" - on the canvas
   const file = el("button", "hdcard-btn hdcard-file", T.open_file);
   file.type = "button";
   file.title = T.open_file_title;
@@ -225,7 +225,8 @@ function want(n) {
 }
 
 // opts: origin() -> the plugin process address, local() -> the hub is open on this computer, open(path) -> open a file in Hub Design,
-// link(path) -> the address that opens the file in Hub Design (what "share" copies), lang() -> the page language, session() -> whose feed is open, abs(path) -> a path with "~" expanded
+// link(path) -> the address that opens the file in Hub Design (what "share" copies), page(path) -> the page itself for "Open",
+// files(path) -> the file in the hub's Files (without page), lang() -> the page language, session() -> whose feed is open, abs(path) -> a path with "~" expanded
 export function mountCards(opts) {
   if (cfg) return;
   cfg = opts;

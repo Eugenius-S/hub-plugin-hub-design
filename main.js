@@ -107,7 +107,7 @@ const STR = {
     tab_comments_n: "Комментарии {n}",
     add_design: "Добавить макет",
     add_html: "Добавить HTML на холст",
-    placeholder: "Опишите, что нужно изменить…",
+    placeholder: "Напиши, что нужно изменить…",
     chat_sending: "Отправляем. Ждём подтверждения хаба…",
     who_title: "Кому отправлять правки",
     select_down: "Сервис макетов не отвечает",
@@ -205,7 +205,7 @@ export default function register(h) {
   const fetchUi = createFetchUi({ hub, base: origin, local, onAdded: () => { if (ui) ui.st.refresh(); }, onAgain: () => first.refresh(), ask: askDesigner });
   hub.addSettings({ id: "styles", title: tf("title"), render: (root) => fetchUi.render(root) });
   // cards of designs, documents and presentations in the chat feed of any session; a click on a card opens the file here
-  mountCards({ origin, local, open: openFile, link: (path) => designLink(location.origin + location.pathname, abs(path)), files: filesUrl, lang: () => hub.lang, abs, session: () => decodeURIComponent((location.hash.match(/^#\/s\/([^/?]+)/) || [])[1] || "") });
+  mountCards({ origin, local, open: openFile, link: (path) => designLink(location.origin + location.pathname, abs(path)), files: filesUrl, page: pageUrl, lang: () => hub.lang, abs, session: () => decodeURIComponent((location.hash.match(/^#\/s\/([^/?]+)/) || [])[1] || "") });
   // the address before Hub Design: "✕" returns there (none — to the home page)
   let prev = location.hash;
   addEventListener("hashchange", (e) => {
@@ -515,6 +515,15 @@ const withSave = (text) => { const l = taskSaveLine() || saveLine(saveFolder(), 
 const filesUrl = (path) => {
   const s = decodeURIComponent((location.hash.match(/^#\/s\/([^/?]+)/) || [])[1] || "");
   return `${location.protocol}//${location.hostname}:${(hub.snapshot() || {}).files_port || 8788}/open?path=${encodeURIComponent(abs(path))}` + (s ? `&session=${encodeURIComponent(s)}` : "");
+};
+
+// "Open" on a card: the page itself in its own tab, full screen, as on disk (raw: no canvas agent), from the plugin process - it opens a design
+// wherever the card shows one. The hub's Files would wrap it in its window and refuses a file outside the project folders (on Windows: on another
+// disk than the hub's own). A video, a PDF and an SVG get the player; a presentation is no page: the hub's Files as before
+const pageUrl = (path) => {
+  const kind = cardKind(path);
+  if (kind === "pptx") return filesUrl(path);
+  return fileUrl(origin(), abs(path)) + (kind === "design" ? "?raw=1" : "?player=1&v=1");
 };
 
 // a link to a design (#/x/hub-design?open=<path>, designLink in lib.js): the file goes on the canvas like a click on a card, and the request is taken
