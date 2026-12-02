@@ -32,7 +32,6 @@ const STR = {
     subtitle: "canvas, pins and edits for the designer",
     open_in: "Open in Hub Design: the conversation and typed text come along",
     local_only: "Hub Design works only on this computer: open the hub via localhost",
-    no_proc: "No answer from Hub Design at {origin}. Restart the plugin: hub restart ext:{id}",
     write_fail: "The edits did not reach the file. They will be sent to the designer as text.",
     not_sent: "Not sent: {err}",
     pdf_fail: "Could not make the PDF: {why}",
@@ -58,7 +57,7 @@ const STR = {
     q_now: "Send now",
     q_remove: "Remove",
     props_hint: "Select an element on the canvas to change its color and styles",
-    close_chat: "Hide chat", close_props: "Hide properties", props_title: "Properties",
+    close_chat: "Hide chat", open_chat: "Open chat", close_props: "Hide properties", props_title: "Properties",
     colors: "Color",
     font_colors: "Text colors",
     recolor_title: "Recolor all the text of this color in the design",
@@ -94,7 +93,6 @@ const STR = {
     subtitle: "холст, пины и правки дизайнеру",
     open_in: "Открыть в Hub Design: разговор и набранный текст перенесутся",
     local_only: "Hub Design работает только на этом компьютере: откройте хаб по localhost",
-    no_proc: "Нет ответа от Hub Design на {origin}. Перезапустите плагин: hub restart ext:{id}",
     write_fail: "Правки не записались в файл. Они отправятся дизайнеру текстом.",
     not_sent: "Не отправлено: {err}",
     pdf_fail: "Не удалось сделать PDF: {why}",
@@ -120,7 +118,7 @@ const STR = {
     q_now: "Отправить сейчас",
     q_remove: "Убрать",
     props_hint: "Выберите элемент на холсте, чтобы поменять цвет и стили",
-    close_chat: "Скрыть чат", close_props: "Скрыть свойства", props_title: "Свойства",
+    close_chat: "Скрыть чат", open_chat: "Открыть чат", close_props: "Скрыть свойства", props_title: "Свойства",
     colors: "Цвет",
     font_colors: "Цвета шрифтов",
     recolor_title: "Перекрасить весь текст этого цвета в макете",
@@ -171,7 +169,7 @@ let sendingChat = 0;
 const specs = new Map();   // file → {list: parsed tweaks of the design, base: {key: original value}}
 const eps = new Map();   // frame → {id, path, iframe, ready}: every frame has its own agent.js
 const P = {
-  session: DEFAULT_SESSION, tab: "chat", tool: "select", shapes: { pencil: "free", shape: "rect" }, propsOpen: false, propsUser: true, leftOpen: true,
+  session: DEFAULT_SESSION, tab: "chat", tool: "select", shapes: { pencil: "free", shape: "rect" }, propsOpen: false, propsUser: true, leftOpen: true, fold: true, load: "",
   frames: [], focus: "", pins: [], changes: [], drawings: [], notes: [], tweaks: [], errs: [], writers: {}, round: 1, seq: 0, cv: { x: 56, y: 84, k: 1, auto: true },
   alive: null, items: [], rev: -1, epoch: null, busy: false, note: "", sel: null, hist: {}, colors: {}, lastEdit: "", shown: false, handoff: null, autoTries: 0,
   authors: [], known: [], histSeq: {}, histAt: 0, opened: {}, have: {}, times: {}, ok: new Set(), hubs: new Set(), registry: [], tasks: [], regAt: 0, peers: [], peersAt: 0, peersSig: "", regAuthors: [], regReady: false, picked: {}, found: {}, pinned: null, home: true, preset: null, asked: {}, homeWho: null, back: "", openFrom: null, sent: 0, origin: "", originNew: false, style: null,
@@ -558,17 +556,43 @@ function heal() {
   if (healTimer || !P.shown) return;
   healTimer = setTimeout(() => { healTimer = null; ping(); }, HEAL[Math.min(healTry++, HEAL.length - 1)]);
 }
+// P.load - how the designs come from the process, for the gallery (dashboard loadLine): "" - in order, "slow" - asked and waits longer
+// than usual, "error" - answered with an error, "timeout" - did not answer. Once it failed, the looks by itself keep the line as it is
+// (no flicker back to "slow"); Retry starts it afresh
+const SLOW_MS = 2000, PING_MS = 5000, HAVE_MS = 15000;
+let slowTimer = null;
+function asking() {
+  if (slowTimer || P.load) return;
+  slowTimer = setTimeout(() => { slowTimer = null; if (!P.load) { P.load = "slow"; paint(); } }, SLOW_MS);
+}
+function loaded(state) {
+  clearTimeout(slowTimer);
+  slowTimer = null;
+  if (P.load !== state) { P.load = state; paint(); }
+}
+function retryLoad() {
+  clearTimeout(healTimer);
+  healTimer = null;
+  healTry = 0;
+  P.load = "";
+  paint();
+  ping();
+}
+const timeout = (ms) => (AbortSignal.timeout ? { signal: AbortSignal.timeout(ms) } : {});
 async function ping() {
   const was = P.alive;
   if (!local()) { P.alive = false; P.note = tr("local_only"); return paint(); }
+  asking();
   try {
     // a process that takes the connection and never answers is not alive either
-    await fetch(origin() + "/__canvas/ping", { mode: "no-cors", cache: "no-store", ...(AbortSignal.timeout ? { signal: AbortSignal.timeout(5000) } : {}) });
+    await fetch(origin() + "/__canvas/ping", { mode: "no-cors", cache: "no-store", ...timeout(PING_MS) });
     P.alive = true;
     P.note = "";
   } catch {
     P.alive = false;
-    P.note = tr("no_proc", { origin: origin(), id: ID });
+    // what to do about it is for the log, not for a person: the gallery says it in words and has Retry, a design says it in its frame
+    console.warn(`Hub Design: no answer at ${origin()}; restart the plugin: hub restart ext:${ID}`);
+    loaded("timeout");
     heal();
   }
   paint();
@@ -585,17 +609,23 @@ async function verify(paths, force = false) {
   if (P.alive !== true || !local()) return;
   const want = [...new Set(paths.map(abs).filter(Boolean))].filter((p) => force || !(p in P.have));
   let changed = false;
+  if (want.length) asking();
   for (let i = 0; i < want.length; i += 40) {
     const part = want.slice(i, i + 40);
-    let r = null;
+    let r = null, fail = "error";
     try {
-      const res = await fetch(origin() + "/__canvas/have?" + new URLSearchParams(part.map((p) => ["path", p])), { cache: "no-store" });
+      const res = await fetch(origin() + "/__canvas/have?" + new URLSearchParams(part.map((p) => ["path", p])), { cache: "no-store", ...timeout(HAVE_MS) });
       r = res.ok ? await res.json() : null;
-    } catch { /* the process does not answer — ping will show it */ }
-    if (!r) { heal(); return; }
+    } catch (e) {
+      // the ping has just answered: a refused request now is an answer the page cannot read (an error without CORS), not silence;
+      // silence is the request cut by its timeout. A process that died meanwhile — the next ping says "timeout"
+      if (e?.name === "TimeoutError" || e?.name === "AbortError") fail = "timeout";
+    }
+    if (!r) { loaded(fail); heal(); return; }
     for (const p of part) if (r[p] && P.have[p] !== r[p]) { P.have[p] = r[p]; changed = true; }
   }
   healTry = 0;
+  if (want.length || force) loaded("");
   if (changed) paint();
   // every asked path, not only the new ones: a failed or unanswered /times call left the card without a shot for good
   loadTimes([...new Set(paths.map(abs).filter(Boolean))].filter((p) => P.have[p] === "ok" && !P.times[p]));
@@ -1501,7 +1531,17 @@ function build(root) {
   const closeLeft = button("hd-x", icon("close"), tr("close_chat"), () => app.toggleLeft());
   // "Exit Hub Design" is the first in the head of the chat: the way out is where the eye starts; "Hub Design" leads home from a design only
   const exitB = button("hd-exit", tr("exit"), tr("exit_title", { name: P.session }), () => app.exit());
-  top.append(exitB, homeBtn, closeLeft);
+  // on a phone the start screen folds the chat into the strip "Exit Hub Design" on top (the designs are the first screen);
+  // a tap on the strip or its chevron unfolds it, the same folds it again. On a wide screen the button is not shown
+  const fold = button("hd-fold", icon("chev"), tr("open_chat"), null);
+  top.append(exitB, homeBtn, closeLeft, fold);
+  const phone = matchMedia("(max-width:900px)");
+  top.addEventListener("click", (e) => {
+    if (!phone.matches || !home() || e.target.closest(".hd-exit")) return;
+    if (!e.target.closest(".hd-fold") && !wrap.classList.contains("fold")) return;
+    P.fold = !P.fold;
+    paint();
+  });
   const tabs = el("div", "hd-tabs");
   const tabChat = button("hd-tab", tr("tab_chat"), null, () => { P.tab = "chat"; paint(); });
   const tabComments = button("hd-tab", tr("tab_comments"), null, () => { P.tab = "comments"; paint(); });
@@ -1586,12 +1626,13 @@ function build(root) {
     hub, alive: () => P.alive === true, fileUrl: (path) => app.fileUrl(abs(path), { raw: true }), dirs: dirsNow, tasks: () => P.tasks, files: () => dashboardFiles(P.authors, [...P.frames.map((f) => f.path), ...Object.keys(P.opened)], (hub.snapshot()?.sessions || []).map((x) => x.cwd), { registry: P.registry, skip: (n) => P.hubs.has(n), who: (path) => recipient(path).session, time: (path) => P.times[abs(path)] || 0 }),
     fileState, mine: () => new Set(P.frames.map((f) => f.path)), open: (path) => openChecked(path, true, true), openPath: (path) => openChecked(path, true, true),
     preset: (p) => startPreset(p), lacking: lackNow, install, peers: () => P.peers, peerShot, organize: local() ? organize : null,
+    load: () => P.load, retry: retryLoad,
   });
   right.append(cv.node, props, dash.node, st.node);
 
   wrap.append(left, right);
   root.replaceChildren(wrap);
-  return { root, wrap, left, closeLeft, closeProps, pheadTitle, right, exitB, title, homeBtn, tabChat, tabComments, tabPlus, chat, list, need, lane, chips, strip, input, who, note, sendStatus, st, styleBtn, cv, props, tw, pbody, dash, last: { lang: currentLang() } };
+  return { root, wrap, left, closeLeft, fold, closeProps, pheadTitle, right, exitB, title, homeBtn, tabChat, tabComments, tabPlus, chat, list, need, lane, chips, strip, input, who, note, sendStatus, st, styleBtn, cv, props, tw, pbody, dash, last: { lang: currentLang() } };
 }
 
 function render(root, snap) {
@@ -1649,6 +1690,10 @@ function paint() {
   if (home()) ui.dash.paint();
   // the chat panel can be closed (✕), but not on the start screen: the dashboard has no other way back to the chat
   ui.wrap.classList.toggle("no-left", !P.leftOpen && !home());
+  ui.wrap.classList.toggle("home", home());
+  ui.wrap.classList.toggle("fold", P.fold && home());
+  ui.fold.setAttribute("aria-expanded", String(!P.fold));
+  ui.fold.title = tr(P.fold ? "open_chat" : "close_chat");
 
   // to whom: the hub's agents and sessions, the designer first
   const names = (snap.sessions || []).filter((s) => s.kind !== "hub" && s.role !== "executor").map((s) => s.name);

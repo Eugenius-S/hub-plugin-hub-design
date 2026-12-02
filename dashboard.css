@@ -84,6 +84,13 @@
 .hdd-lock svg{width:calc(var(--icon-size, 16px) * 15 / 16);height:calc(var(--icon-size, 16px) * 15 / 16)}
 .hdd-mtext{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .hdd-empty{margin:var(--space-5) 0 0;padding:var(--space-9) 0;max-width:380px;color:var(--hdd-t2)}
+/* the designs did not come: the line and Retry in place of the gallery, as the empty folder says its line; a slow answer - a quiet line over the placeholders */
+.hdd-fail{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3);margin:var(--space-5) 0 0;padding:var(--space-9) 0;color:var(--hdd-t2)}
+.hdd-fail[hidden],.hdd-slow[hidden]{display:none}
+.hdd-retry{height:32px;border:0;background:var(--hdd-fill);border-radius:var(--radius);color:var(--hdd-t1);padding:0 var(--space-3);font-size:var(--text-sm);line-height:20px;font-weight:500;white-space:nowrap;transition:background-color var(--hdd-dur) var(--hdd-ease)}
+.hdd-retry:hover{background:var(--hdd-hover)}
+.hdd-retry:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.hdd-slow{margin:var(--space-5) 0 calc(0px - var(--space-2));font-size:var(--text-sm);line-height:20px;color:var(--hdd-t2)}
 
 /* the "list" view */
 .hdd-files.list{display:flex;flex-direction:column;flex-wrap:nowrap;gap:4px;margin:var(--space-5) 0 0;padding:0}

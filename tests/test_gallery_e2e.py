@@ -160,6 +160,8 @@ class Gallery(cardbase.CardOpen):
         rows = json.loads(self.js("JSON.stringify([...document.querySelectorAll('.hdd-folder:not(.hdd-ptile)')].map(f=>{const r=f.getBoundingClientRect();return [r.width,r.height]}))"))
         names = json.loads(self.js("JSON.stringify([...document.querySelectorAll('.hdd-folder:not(.hdd-ptile) .hdd-fname')].map(x=>x.textContent))"))
         self.assertEqual(sorted(names), sorted(STAND), names)
+        counts = json.loads(self.js("JSON.stringify(Object.fromEntries([...document.querySelectorAll('.hdd-folder:not(.hdd-ptile)')].map(f=>[f.querySelector('.hdd-fname').textContent,f.querySelector('.hdd-fcount').textContent])))"))
+        self.assertEqual(counts, {"apps": "2 макета", "smm": "3 макета", "site": "4 макета"})
         width = self.js("document.querySelector('.hdd-folders').getBoundingClientRect().width")
         for w, h in rows:
             self.assertGreater(w, width * 0.95, "a folder is a row across the gallery, not a tile")
@@ -231,36 +233,85 @@ class Gallery(cardbase.CardOpen):
         self.page({"until": "!!document.querySelector('.hdd-empty:not([hidden])')", "ms": 8000})
         self.shot("empty-1440")
         text = self.js("document.querySelector('.hdd-empty').textContent")
-        self.assertIn("В этой папке пока нет макетов", text)
+        self.assertEqual(text, "Напиши в чат, что нужно, и макет появится здесь")
         got = json.loads(self.js("JSON.stringify([...document.querySelectorAll('.hdd-crumbs > *')].map(x=>x.textContent))"))
         self.assertEqual(got, ["Hub Design", "/", EMPTY])
 
-    def failure(self, mode, name):
+    ROWS_SEEN = "[...document.querySelectorAll('.hdd-folder:not(.hdd-ptile)')].filter(f=>f.offsetParent).length"
+    FAIL = "(f=>f&&f.offsetParent?[f.querySelector('.hdd-fail-t').textContent,[...f.querySelectorAll('button')].map(b=>b.textContent)]:null)(document.querySelector('.hdd-fail'))"
+    SLOW = "(s=>s&&s.offsetParent?[s.textContent,s.querySelectorAll('button').length]:null)(document.querySelector('.hdd-slow'))"
+
+    def failure(self, mode, name, text):
         self.js("localStorage.removeItem('hub-design:shots'),1")
         self.stop_process()
         close = self.stand_in(mode)
         try:
-            self.page({"eval": "setTimeout(()=>location.reload(),50),1"}, {"sleep": 2500})
-            self.page({"until": "document.querySelectorAll('.hdd-folder:not(.hdd-ptile)').length >= 3", "ms": 15000})
-            time.sleep(4)
+            self.page({"eval": "setTimeout(()=>location.reload(),50),1"}, {"sleep": 400})
+            if mode == "hang":
+                # still waiting, longer than usual: the placeholders stay, a line over them, no button
+                self.page({"until": f"!!{self.SLOW}", "ms": 8000})
+                self.shot(name + "-wait")
+                self.assertEqual(json.loads(self.js(f"JSON.stringify({self.SLOW})")), ["Хаб отвечает дольше обычного", 0])
+                self.assertGreater(self.js(self.ROWS_SEEN), 0, "the placeholders stay while it waits")
+            # gave up: in place of the gallery a line and Retry, the grey placeholders are gone; no command for a person anywhere
+            self.page({"until": f"!!{self.FAIL}", "ms": 20000})
             self.shot(name)
-            # the rows stand and keep their places: a preview that is not there is an empty box of its format, not a broken picture
-            self.assertEqual(self.js("document.querySelectorAll('.hdd-folder:not(.hdd-ptile)').length"), 3)
-            self.assertEqual(self.js("[...document.querySelectorAll('.hdd-folder .hdd-shot')].filter(s=>s.offsetParent&&s.getBoundingClientRect().height<40).length"), 0)
+            self.assertEqual(json.loads(self.js(f"JSON.stringify({self.FAIL})")), [text, ["Повторить"]])
+            self.assertEqual(self.js(self.ROWS_SEEN), 0, "grey placeholders under the error")
+            self.assertEqual(self.js(f"JSON.stringify({self.SLOW})"), "null")
+            self.assertNotIn("hub restart", self.js("document.body.innerText"))
         finally:
             close()
         self.start_process()
         self.process_up()
+        # Retry asks again at once (the look by itself comes only every 10 s by now)
+        self.js("document.querySelector('.hdd-fail button').click(),1")
+        self.page({"until": f"!{self.FAIL} && {self.ROWS_SEEN} >= 3", "ms": 6000})
+        self.assertEqual(self.js(f"JSON.stringify({self.FAIL})"), "null", "Retry did not bring the gallery back")
         shown, loaded = self.previews(45000)
         if shown != loaded:
             why = self.js("""JSON.stringify([...document.querySelectorAll('.hdd-folder .hdd-img')].filter(i=>i.offsetParent).slice(0,3).map(i=>({src:i.getAttribute('src'),done:i.complete,w:i.naturalWidth,ds:{...i.closest('.hdd-shot').dataset}})))""")
             self.fail(f"the previews did not come once the process was back: {shown} in view, {loaded} loaded; {why}")
 
     def test_previews_come_after_a_process_that_does_not_answer(self):
-        self.failure("hang", "fail-slow")
+        self.failure("hang", "fail-slow", "Хаб не ответил")
 
     def test_previews_come_after_an_error_reply(self):
-        self.failure("500", "fail-500")
+        self.failure("500", "fail-500", "Макеты не загрузились")
+
+    def test_on_a_phone_the_search_is_a_line_and_the_chat_a_strip_on_top(self):
+        for where in ("gallery", "folder"):
+            if where == "folder":
+                self.open_folder("apps")
+            self.size(390, 844)
+            sel = ".hdd-folder .hdd-img" if where == "gallery" else ".hdd-files .hdd-img"
+            self.previews(sel=sel)
+            self.shot(f"{where}-390", 390, 844)
+            # the search is its own line across the page, not squeezed by the tools
+            sbox, head = json.loads(self.js("JSON.stringify([document.querySelector('.hdd-sbox'),document.querySelector('.hdd-whead')].map(x=>x.getBoundingClientRect().width))"))
+            self.assertGreaterEqual(sbox, head - 2, f"the search is {sbox} of {head}")
+            # the chat is a strip "Exit Hub Design" on top; a design is on the first screen
+            top, height = json.loads(self.js("JSON.stringify((r=>[r.top,r.height])(document.querySelector('.hd-left').getBoundingClientRect()))"))
+            self.assertLess(top, 20, "the chat strip is on top")
+            self.assertLess(height, 72, "the chat is folded to a strip")
+            first = self.js("([...document.querySelector('.hd-top').children].find(x=>x.offsetParent)||{}).className")
+            self.assertIn("hd-exit", first)
+            shot = ".hdd-folder .hdd-shot" if where == "gallery" else ".hdd-files .hdd-shot"
+            self.assertGreater(self.js(f"[...document.querySelectorAll('{shot}')].filter(s=>s.offsetParent&&s.getBoundingClientRect().bottom<=innerHeight).length"), 0,
+                               "not a single design on the first screen")
+        # a tap on the strip opens the chat, the next one folds it back
+        self.js("document.querySelector('.hd-fold').click(),1")
+        self.page({"sleep": 400})
+        self.assertGreater(self.js("document.querySelector('.hd-left').getBoundingClientRect().height"), 300)
+        self.assertTrue(self.js("!!document.querySelector('.hd-left textarea').offsetParent"), "the field of the chat is not there")
+        self.shot("folder-390-chat", 390, 844)
+        self.js("document.querySelector('.hd-fold').click(),1")
+        self.page({"sleep": 400})
+        self.assertLess(self.js("document.querySelector('.hd-left').getBoundingClientRect().height"), 72)
+        # wide: the chat is a column on the left as before, with no fold button
+        self.size(1440, 900)
+        self.assertGreater(self.js("document.querySelector('.hd-left').getBoundingClientRect().height"), 600)
+        self.assertFalse(self.js("!!document.querySelector('.hd-fold').offsetParent"))
 
     def test_the_gallery_is_back_after_a_reload(self):
         self.size(1440, 900)

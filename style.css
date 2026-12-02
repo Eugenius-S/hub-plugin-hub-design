@@ -213,11 +213,12 @@
   -webkit-mask:url("icon.svg") center/contain no-repeat;mask:url("icon.svg") center/contain no-repeat}
 
 /* closable side panels: the chat on the left (its button returns it to the left island of the canvas), the style panel on the right */
-.hd-top .hd-x,.hd-phead .hd-x{margin-left:auto;flex:none;width:32px;height:32px;padding:0;border:0;background:none;border-radius:var(--radius);color:var(--muted-foreground);display:inline-flex;align-items:center;justify-content:center}
-.hd-top .hd-x:hover,.hd-phead .hd-x:hover{background:var(--muted);color:var(--foreground)}
-.hd-top .hd-x:focus-visible,.hd-phead .hd-x:focus-visible,.hdc-left:focus-visible{outline:2px solid var(--ring,var(--hd-acc));outline-offset:2px}
-.hd-x .hd-ic{display:flex;width:calc(var(--icon-size, 16px) * 20 / 16);height:calc(var(--icon-size, 16px) * 20 / 16)}
-.hd-x .hd-ic svg{width:100%;height:100%;fill:currentColor}
+.hd-top .hd-x,.hd-phead .hd-x,.hd-top .hd-fold{margin-left:auto;flex:none;width:32px;height:32px;padding:0;border:0;background:none;border-radius:var(--radius);color:var(--muted-foreground);display:inline-flex;align-items:center;justify-content:center}
+.hd-top .hd-fold{display:none}   /* the phone start screen only (below) */
+.hd-top .hd-x:hover,.hd-phead .hd-x:hover,.hd-top .hd-fold:hover{background:var(--muted);color:var(--foreground)}
+.hd-top .hd-x:focus-visible,.hd-phead .hd-x:focus-visible,.hdc-left:focus-visible,.hd-top .hd-fold:focus-visible{outline:2px solid var(--ring,var(--hd-acc));outline-offset:2px}
+.hd-x .hd-ic,.hd-fold .hd-ic{display:flex;width:calc(var(--icon-size, 16px) * 20 / 16);height:calc(var(--icon-size, 16px) * 20 / 16)}
+.hd-x .hd-ic svg,.hd-fold .hd-ic svg{width:100%;height:100%;fill:currentColor}
 .hd-top{padding-right:var(--space-2)}
 .hd-phead{display:flex;align-items:center;gap:var(--space-2);height:40px;margin:calc(var(--space-3) * -1) calc(var(--space-2) * -1) var(--space-3) 0}
 .hd-phead span{font-size:var(--text-sm);color:var(--foreground);font-weight:600}
@@ -235,6 +236,15 @@ html.hs-hidden .hd-top{padding-left:56px}
   .hd-props{display:none}
   html.hs-hidden .hd-top{padding-left:var(--space-4)}
   html.hs-hidden .hdc-bar{left:56px;top:var(--space-3)}
+  /* the start screen on a phone: the chat is a strip "Exit Hub Design" on top, the designs are the first screen; a tap unfolds the chat */
+  .hd.home{flex-direction:column}
+  .hd.home .hd-left{border-top:0;border-bottom:1px solid var(--border)}
+  .hd.home.fold .hd-left{height:auto;flex:none}
+  .hd.home.fold .hd-left>:not(.hd-top){display:none}
+  .hd.home.fold .hd-top{cursor:pointer}
+  .hd.home .hd-top .hd-x{display:none}
+  .hd.home .hd-top .hd-fold{display:inline-flex}
+  .hd.home:not(.fold) .hd-fold svg{transform:rotate(180deg)}
 }
 
 /* design tweaks: sections at the top of the properties panel */

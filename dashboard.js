@@ -2,7 +2,7 @@
 // a row of presets (a new file of that kind) and past designs as cards with a live preview. Colors, fonts and shadow come from the hub theme.
 import { ago, bannerText, groupFiles, isDesignerKey, isGone, isNameKey, isSubKey, kindOfKey, labelsOf, layoutOf, nameOf, nameOfKey, projectOfKey, readableSlug, scrollsRight, isServiceKey, subGroups, topKeyOf } from "./lib.js";
 import { CANVAS_ICONS as CI } from "./icons.js";
-import { allLangs, makeT } from "./i18n.js";
+import { allLangs, currentLang, makeT } from "./i18n.js";
 import { prune, rangeIds, setMany, tileState } from "./selection.js";
 
 // UI strings: en by default, ru when the hub language is Russian (see i18n.js); texts are resolved at use time, never at load
@@ -31,8 +31,10 @@ export const STR = {
     folder_none: "No direction",
     folder_service: "Service", folder_service_hint: "Covers, icons and test pages: made along the way, not for you",
     folder_designer: "Designer", folder_designer_hint: "The designer's designs outside any project",
-    folder_count: "Designs: {n}",
-    empty_folder: "No designs in this folder yet. Write on the left what you need: the designer will save it here.",
+    n_one: "{n} design", n_few: "{n} designs", n_many: "{n} designs",
+    empty_folder: "Write in the chat what you need, and the design will show up here",
+    // the designs from the plugin process did not come: the lines in place of the gallery (one place, to be replaced as a set)
+    load_error: "The designs did not load", load_timeout: "The hub did not answer", load_slow: "The hub is taking longer than usual", load_retry: "Retry",
     os_mac: "Mac", os_windows: "Windows", os_linux: "Linux",
     peer_head: "{where} · designs: {n}",
     peer_note: "A picture only: the file, the canvas and the edits stay in the hub \u201c{where}\u201d",
@@ -72,8 +74,9 @@ export const STR = {
     folder_none: "Без направления",
     folder_service: "Служебное", folder_service_hint: "Обложки, иконки и тестовые страницы: сделаны по ходу дела, не для тебя",
     folder_designer: "Дизайнер", folder_designer_hint: "Макеты дизайнера вне проектов",
-    folder_count: "Макетов: {n}",
-    empty_folder: "В этой папке пока нет макетов. Напиши слева, что нужно: дизайнер сохранит его сюда.",
+    n_one: "{n} макет", n_few: "{n} макета", n_many: "{n} макетов",
+    empty_folder: "Напиши в чат, что нужно, и макет появится здесь",
+    load_error: "Макеты не загрузились", load_timeout: "Хаб не ответил", load_slow: "Хаб отвечает дольше обычного", load_retry: "Повторить",
     os_mac: "Mac", os_windows: "Windows", os_linux: "Linux",
     peer_head: "{where} · макетов: {n}",
     peer_note: "Только картинка: файл, холст и правки остались в хабе \u00ab{where}\u00bb",
@@ -91,6 +94,20 @@ export const STR = {
   },
 };
 export const t = makeT(STR);
+
+// "4 макета", "1 design": the number with its word in the forms of the hub language
+export function folderCount(n) {
+  const cat = new Intl.PluralRules(currentLang()).select(n);
+  return t(cat === "one" ? "n_one" : cat === "few" ? "n_few" : "n_many", { n });
+}
+
+// the state of loading the designs from the plugin process -> the line the gallery shows: "error" - answered with an error, "timeout" - did not answer
+// (both: in place of the gallery, with Retry), "slow" - still waits, longer than usual (over the placeholders, no button); "" - nothing to say
+export function loadLine(state) {
+  if (state === "error" || state === "timeout") return { text: t("load_" + state), retry: t("load_retry") };
+  if (state === "slow") return { text: t("load_slow"), retry: null };
+  return null;
+}
 
 // a preset is a new file of that kind: the chat goes to the specialist of the kind, a stub "new <kind>: …" lands in the input.
 // title and lead are getters: they follow the hub language at the moment they are read
@@ -456,7 +473,17 @@ export function createDashboard(app) {
   const files = el("div", "hdd-files");
   const empty = el("div", "hdd-empty");
   const others = el("div", "hdd-peers");
-  page.append(whead, need.node, bar, pathIn, presets, folders, files, empty, others);
+  // the designs did not come from the plugin process: in place of the gallery a line and Retry; a slow answer - a line over the placeholders
+  const slow = el("div", "hdd-slow");
+  slow.setAttribute("role", "status");
+  const fail = el("div", "hdd-fail");
+  fail.setAttribute("role", "alert");
+  const failText = el("span", "hdd-fail-t");
+  const retry = el("button", "hdd-retry");
+  retry.type = "button";
+  retry.addEventListener("click", () => app.retry && app.retry());
+  fail.append(failText, retry);
+  page.append(whead, need.node, bar, pathIn, presets, slow, fail, folders, files, empty, others);
   // the format of a design is the one of its shot (a page - its first screen, a phone - its screen): a preview shows it whole, never cropped
   const shotOfCard = new WeakMap();   // card node -> its shot box
   function formatOf(img, box) {
@@ -835,7 +862,7 @@ export function createDashboard(app) {
   function fillTile(tl, peer, files, title) {
     setText(tl.name, title);
     setTitle(tl.node, title);
-    setText(tl.count, t("folder_count", { n: files.length }));
+    setText(tl.count, folderCount(files.length));
     const top = newest(files);
     tl.cells.forEach((c, i) => {
       const it = top[i];
@@ -1075,7 +1102,7 @@ export function createDashboard(app) {
       const tl = tile(g.key);
       setText(tl.name, folderTitle(g.key, dirs, taskList, lay));
       setTitle(tl.node, isServiceKey(g.key) ? t("folder_service_hint") : isDesignerKey(g.key) ? t("folder_designer_hint") : fullOf(g.key));
-      setText(tl.count, t("folder_count", { n: g.files.length }));
+      setText(tl.count, folderCount(g.files.length));
       reg("f:" + g.key, tl.node, tl.check, g.files.map((f) => f.path));
       newest(g.files).forEach((f, i) => {
         const c = thumb(f.path);
@@ -1093,8 +1120,15 @@ export function createDashboard(app) {
       if (thumbOnly ? !live.has(key) : !all.some((f) => f.path === key)) { seen.unobserve(c.node); queue.drop(c); cards.delete(key); continue; }
       if (!thumbOnly && !shownNow.has(key)) { c.visible = false; queue.drop(c); }   // a card not on the screen now waits for no shot
     }
-    setHidden(folders, !tnodes.length);
-    setHidden(files, inPeer || !list.length);
+    const line = loadLine(app.load ? app.load() : "");
+    const broken = !!(line && line.retry);   // no grey placeholders under an error: the line and Retry stand in place of the gallery
+    setHidden(slow, !line || broken);
+    setText(slow, line && !broken ? line.text : "");
+    setHidden(fail, !broken);
+    setText(failText, broken ? line.text : "");
+    setText(retry, t("load_retry"));
+    setHidden(folders, broken || !tnodes.length);
+    setHidden(files, broken || inPeer || !list.length);
     const peerCount = paintPeers();
     // the crumbs "Hub Design / folder / sub": every step but the last leads up
     const trail = [];
@@ -1116,7 +1150,7 @@ export function createDashboard(app) {
     prune(S.sel, visible);
     order = [...groups.map((g) => "f:" + g.key), ...list.map((f) => "c:" + f.path)].filter((id) => items.has(id));
     paintSel();
-    setHidden(empty, nodes.length > 0 || tnodes.length > 0 || peerCount > 0);
+    setHidden(empty, broken || nodes.length > 0 || tnodes.length > 0 || peerCount > 0);
     // "Nothing found" only when the owner searched or picked a tab; on "All" with no search and no designs - "No designs yet"
     setText(empty, inFolder && !S.q.trim() && S.tab === "all" ? t("empty_folder") : S.q.trim() || S.tab !== "all" ? t("empty_found") : t("empty_none"));
     for (const c of cards.values()) load(c);   // the edit time of a design changed - its new shot

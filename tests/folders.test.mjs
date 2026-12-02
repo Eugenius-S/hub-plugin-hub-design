@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DESIGNER_KEY, familyTitle, homeOf, SERVICE_KEY, dashboardFiles, directionDirs, isDesigner, isDesignerKey, isService, isServiceKey, dirKey, folderOf, gistOf, groupFiles, kindOf, labelsOf, saveDirOf, saveLine, topKeyOf, placeKeyOf, isNameKey, nameOfKey, readableSlug, headlineOf } from "../lib.js";
-import { PREVIEWS, fitting, folderTitle, justify, newest, shown, view } from "../dashboard.js";
+import { PREVIEWS, fitting, folderCount, folderTitle, justify, loadLine, newest, shown, view } from "../dashboard.js";
 import { setLangSource } from "../i18n.js";
 
 const lang = (l) => setLangSource(() => l);
@@ -492,4 +492,22 @@ test("the name of a family is the title of its newest design without the version
   assert.deepEqual([...lay.names.values()], ["Ad TV Show, price"]);
   const bare = files.map((f) => ({ ...f, title: "" }));
   assert.deepEqual([...layoutOf(bare, dd, []).names.values()], ["Tv price"]);
+});
+
+test("folderCount: the number of designs with its word in the language's own forms", () => {
+  lang("ru");
+  assert.deepEqual([1, 2, 4, 5, 11, 21, 22, 25, 101].map(folderCount), ["1 макет", "2 макета", "4 макета", "5 макетов", "11 макетов", "21 макет", "22 макета", "25 макетов", "101 макет"]);
+  lang("en");
+  assert.deepEqual([1, 2, 21].map(folderCount), ["1 design", "2 designs", "21 designs"]);
+});
+
+test("loadLine: the designs did not come - a line in place of the gallery and Retry; a slow answer - a line over the placeholders, no button", () => {
+  lang("ru");
+  assert.equal(loadLine(""), null);
+  assert.deepEqual(loadLine("error"), { text: "Макеты не загрузились", retry: "Повторить" });
+  assert.deepEqual(loadLine("timeout"), { text: "Хаб не ответил", retry: "Повторить" });
+  assert.deepEqual(loadLine("slow"), { text: "Хаб отвечает дольше обычного", retry: null });
+  lang("en");
+  for (const s of ["error", "timeout", "slow"]) assert.ok(!/hub restart|ext:/.test(loadLine(s).text), "a command is not for a person");
+  assert.equal(loadLine("error").retry, "Retry");
 });
