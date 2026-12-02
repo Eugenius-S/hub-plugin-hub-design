@@ -45,7 +45,7 @@ const STR = {
     tab_comments_n: "Comments {n}",
     add_design: "Add a design",
     add_html: "Add an HTML file to the canvas",
-    placeholder: "Describe what to change…",
+    placeholder: "Write what you need",
     chat_sending: "Sending. Waiting for the hub to confirm…",
     who_title: "Send the edits to",
     select_down: "The design service does not answer",
@@ -107,7 +107,7 @@ const STR = {
     tab_comments_n: "Комментарии {n}",
     add_design: "Добавить макет",
     add_html: "Добавить HTML на холст",
-    placeholder: "Напиши, что нужно изменить…",
+    placeholder: "Напиши, что нужно",
     chat_sending: "Отправляем. Ждём подтверждения хаба…",
     who_title: "Кому отправлять правки",
     select_down: "Сервис макетов не отвечает",
@@ -550,16 +550,26 @@ function applyOpen() {
   addFrame(path, true, true);
 }
 
+// the process did not answer, or answered with an error (it restarts, it is busy): Hub Design looks again by itself while it is open,
+// so the previews and the files come back without a reload or a click; one look at a time, sooner first
+const HEAL = [2000, 5000, 10000];
+let healTimer = null, healTry = 0;
+function heal() {
+  if (healTimer || !P.shown) return;
+  healTimer = setTimeout(() => { healTimer = null; ping(); }, HEAL[Math.min(healTry++, HEAL.length - 1)]);
+}
 async function ping() {
   const was = P.alive;
   if (!local()) { P.alive = false; P.note = tr("local_only"); return paint(); }
   try {
-    await fetch(origin() + "/__canvas/ping", { mode: "no-cors", cache: "no-store" });
+    // a process that takes the connection and never answers is not alive either
+    await fetch(origin() + "/__canvas/ping", { mode: "no-cors", cache: "no-store", ...(AbortSignal.timeout ? { signal: AbortSignal.timeout(5000) } : {}) });
     P.alive = true;
     P.note = "";
   } catch {
     P.alive = false;
     P.note = tr("no_proc", { origin: origin(), id: ID });
+    heal();
   }
   paint();
   if (P.alive) { verifyAll(); if (ui) ui.st.probe(); }
@@ -582,9 +592,10 @@ async function verify(paths, force = false) {
       const res = await fetch(origin() + "/__canvas/have?" + new URLSearchParams(part.map((p) => ["path", p])), { cache: "no-store" });
       r = res.ok ? await res.json() : null;
     } catch { /* the process does not answer — ping will show it */ }
-    if (!r) return;
+    if (!r) { heal(); return; }
     for (const p of part) if (r[p] && P.have[p] !== r[p]) { P.have[p] = r[p]; changed = true; }
   }
+  healTry = 0;
   if (changed) paint();
   // every asked path, not only the new ones: a failed or unanswered /times call left the card without a shot for good
   loadTimes([...new Set(paths.map(abs).filter(Boolean))].filter((p) => P.have[p] === "ok" && !P.times[p]));
@@ -1488,7 +1499,9 @@ function build(root) {
   const title = el("span", "hd-title", "Hub Design");
   const homeBtn = button("hd-home", [logo, title], tr("home_title"), goHome);
   const closeLeft = button("hd-x", icon("close"), tr("close_chat"), () => app.toggleLeft());
-  top.append(homeBtn, closeLeft);
+  // "Exit Hub Design" is the first in the head of the chat: the way out is where the eye starts; "Hub Design" leads home from a design only
+  const exitB = button("hd-exit", tr("exit"), tr("exit_title", { name: P.session }), () => app.exit());
+  top.append(exitB, homeBtn, closeLeft);
   const tabs = el("div", "hd-tabs");
   const tabChat = button("hd-tab", tr("tab_chat"), null, () => { P.tab = "chat"; paint(); });
   const tabComments = button("hd-tab", tr("tab_comments"), null, () => { P.tab = "comments"; paint(); });
@@ -1574,8 +1587,7 @@ function build(root) {
     fileState, mine: () => new Set(P.frames.map((f) => f.path)), open: (path) => openChecked(path, true, true), openPath: (path) => openChecked(path, true, true),
     preset: (p) => startPreset(p), lacking: lackNow, install, peers: () => P.peers, peerShot, organize: local() ? organize : null,
   });
-  const exitB = button("hd-exit", tr("exit"), tr("exit_title", { name: P.session }), () => app.exit());
-  right.append(cv.node, props, dash.node, st.node, exitB);
+  right.append(cv.node, props, dash.node, st.node);
 
   wrap.append(left, right);
   root.replaceChildren(wrap);
@@ -1633,6 +1645,7 @@ function paint() {
   ui.lane.paint(snap);
   ui.need.paint(lackNow().filter((n) => n.name === P.session && !(home() && n.need === "required")));   // on the start screen the dashboard shows the required one itself
   setHidden(ui.dash.node, !home());
+  setHidden(ui.homeBtn, home());   // on the start screen its crumbs say "Hub Design" already
   if (home()) ui.dash.paint();
   // the chat panel can be closed (✕), but not on the start screen: the dashboard has no other way back to the chat
   ui.wrap.classList.toggle("no-left", !P.leftOpen && !home());

@@ -54,7 +54,7 @@ function build(peers) {
 }
 const peers = () => [{
   machine: "nexus", os: "mac", hub: "Nexus-Mac",
-  items: [1, 2, 3, 4, 5].map((i) => ({ id: "d" + i, name: "design " + i, file: "/d/" + i + "/index.html", session: "designer", ts: 100 + i, last: 200 + i, stamp: 300 + i, dir: "", shot: `s${i}.jpg` })),
+  items: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => ({ id: "d" + i, name: "design " + i, file: "/d/" + i + "/index.html", session: "designer", ts: 100 + i, last: 200 + i, stamp: 300 + i, dir: "", shot: `s${i}.jpg` })),
 }];
 const tiles = (dash) => dash.node.children[0].children.find((c) => c.className === "hdd-peers");
 
@@ -98,7 +98,7 @@ test("a changed picture of one design changes only that picture", () => {
   setLangSource(() => "en");
   const { dash, log, set } = build(peers());
   log.attached.length = 0; log.srcSets.length = 0;
-  const next = peers(); next[0].items[0].stamp = 999;   // the oldest of five: not among the 4 previews
+  const next = peers(); next[0].items[0].stamp = 999;   // the oldest of ten: not among the PREVIEWS (8)
   set(next); dash.paint();
   assert.deepEqual(log.attached, []);
   const top = peers(); top[0].items[2].stamp = 999;   // one of the previews

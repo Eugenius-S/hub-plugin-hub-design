@@ -74,9 +74,11 @@
 
 /* right part: the canvas, the style panel on its right */
 .hd-right{flex:1;display:flex;min-width:0;min-height:0;position:relative}
-.hd-exit{position:absolute;right:var(--space-3);bottom:var(--space-3);z-index:40;border:0;background:var(--card);color:var(--foreground);font-weight:500;padding:8px 14px;border-radius:var(--radius-lg);box-shadow:var(--shadow-lift)}
-.hd-exit:hover{background:var(--muted)}
-.hd-right.props .hd-exit{right:calc(320px + var(--space-3))}
+/* "Exit Hub Design": the first in the head of the chat, a quiet button whose label says where it leads */
+.hd-exit{flex:none;height:32px;margin-left:calc(0px - var(--space-2));padding:0 var(--space-2);border:0;background:none;border-radius:var(--radius);font-size:var(--text-sm);line-height:20px;font-weight:500;color:var(--foreground);white-space:nowrap;transition:background-color .16s cubic-bezier(.2,.7,.2,1)}
+.hd-exit:hover{background:var(--c-hover,var(--muted))}
+.hd-exit:focus-visible{outline:2px solid var(--ring,var(--hd-acc));outline-offset:2px}
+.hd-home[hidden]{display:none}
 .hd-props{width:320px;flex:none;border-left:1px solid var(--border);overflow:auto;padding:var(--space-5) var(--space-5) var(--space-7);background:var(--card);position:relative;z-index:6}
 /* the properties panel scrolls, so it takes one step more air on every level than the chat */
 .hd-props{--hd-sp-tight:var(--space-2);--hd-sp-inner:var(--space-3);--hd-sp-head:var(--space-4);--hd-sp-item:var(--space-7);--hd-sp-group:calc(var(--space-7) + var(--space-4))}

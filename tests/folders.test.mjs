@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DESIGNER_KEY, familyTitle, homeOf, SERVICE_KEY, dashboardFiles, directionDirs, isDesigner, isDesignerKey, isService, isServiceKey, dirKey, folderOf, gistOf, groupFiles, kindOf, labelsOf, saveDirOf, saveLine, topKeyOf, placeKeyOf, isNameKey, nameOfKey, readableSlug, headlineOf } from "../lib.js";
-import { PREVIEWS, folderTitle, newest, shown, view } from "../dashboard.js";
+import { PREVIEWS, fitting, folderTitle, justify, newest, shown, view } from "../dashboard.js";
 import { setLangSource } from "../i18n.js";
 
 const lang = (l) => setLangSource(() => l);
@@ -50,9 +50,29 @@ test("groups: newest folder first; a design saved to design/<project>/ of no dir
 });
 
 test("newest: the last PREVIEWS designs, newest first", () => {
-  const rows = Array.from({ length: 7 }, (_, i) => ({ path: "/p/Ads/" + i, last: i * 10 }));
-  assert.equal(PREVIEWS, 4);
-  assert.deepEqual(newest(rows).map((f) => f.last), [60, 50, 40, 30]);
+  const rows = Array.from({ length: 11 }, (_, i) => ({ path: "/p/Ads/" + i, last: i * 10 }));
+  assert.equal(PREVIEWS, 8);
+  assert.deepEqual(newest(rows).map((f) => f.last), [100, 90, 80, 70, 60, 50, 40, 30]);
+});
+
+test("fitting: a strip takes the designs that fit whole, in order, and stops at the first that does not", () => {
+  // 120 high: a page (1.6) is 192 wide, a phone (390/844) 55, a square 120
+  assert.equal(fitting([1.6, 1.6, 1.6], 600, 120, 8), 3);   // 192*3 + 8*2 = 592
+  assert.equal(fitting([1.6, 1.6, 1.6, 1], 600, 120, 8), 3);   // the square no longer fits
+  assert.equal(fitting([1.6, 390 / 844, 1.6], 400, 120, 8), 2);   // a narrow one after a wide one still fits, the next wide one not
+  assert.equal(fitting([3], 300, 120, 8), 0);   // a design wider than the strip is left out, not cut
+  assert.equal(fitting([], 600, 120, 8), 0);
+});
+
+test("justify: full rows fill the width at their own height, the last row keeps the target height", () => {
+  const rows = justify([1.6, 1.6, 1, 0.5], 1000, 16, 340);
+  // 1.6*340 = 544; + 544 + 16 = 1104 >= 1000: the first row is two pages, shrunk to the width
+  assert.deepEqual(rows.map((r) => r.items), [[0, 1], [2, 3]]);
+  assert.ok(Math.abs(rows[0].h * 3.2 + 16 - 1000) < 1e-9, "a full row is exactly the width");
+  assert.ok(rows[0].h < 340, "a full row is never taller than the target");
+  assert.equal(rows[1].h, 340, "the last row is not stretched");
+  assert.deepEqual(justify([3], 500, 16, 340).map((r) => r.items), [[0]], "a design wider than the width is a row of its own");
+  assert.deepEqual(justify([], 1000, 16, 340), []);
 });
 
 test("view: the tiles of the top level when nothing is searched and no folder is open; a lone design of no direction lies loose below the tiles", () => {

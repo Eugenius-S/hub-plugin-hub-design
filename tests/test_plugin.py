@@ -140,7 +140,8 @@ class Scripts(unittest.TestCase):
         self.assertIn('"Exit Hub Design"', main)
         self.assertIn("exitTarget(P.session", main)
         self.assertIn("removeFrame(path, true)", main)                   # closing a design does not erase the comment drafts
-        self.assertIn(".hd-exit{position:absolute;right:var(--space-3);bottom:var(--space-3)", read("style.css"))
+        self.assertIn(".hd-exit{flex:none;height:32px", read("style.css"))   # 0.47.0: a quiet button in the head of the chat
+        self.assertIn("top.append(exitB, homeBtn, closeLeft)", main)        # the first on the left of the chat head
 
     def test_needed_specialists_060(self):
         # 0.6.0: the needed specialists are not in the hub: an "Install" banner (a request to the hub from the owner), wait by the snapshot, a quiet line for animator

@@ -27,7 +27,7 @@ export const STR = {
     empty_found: "Nothing found",
     empty_none: "No designs yet. Pick a preset above or write on the left what you need: a specialist will make a new file.",
     no_specialist: "no specialist {name}",
-    crumb_all: "All folders",
+    crumbs: "Path",
     folder_none: "No direction",
     folder_service: "Service", folder_service_hint: "Covers, icons and test pages: made along the way, not for you",
     folder_designer: "Designer", folder_designer_hint: "The designer's designs outside any project",
@@ -68,7 +68,7 @@ export const STR = {
     empty_found: "Ничего не нашлось",
     empty_none: "Макетов пока нет. Выбери пресет выше или напиши слева, что нужно: специалист сделает новый файл.",
     no_specialist: "нет специалиста {name}",
-    crumb_all: "Все папки",
+    crumbs: "Путь",
     folder_none: "Без направления",
     folder_service: "Служебное", folder_service_hint: "Обложки, иконки и тестовые страницы: сделаны по ходу дела, не для тебя",
     folder_designer: "Дизайнер", folder_designer_hint: "Макеты дизайнера вне проектов",
@@ -167,7 +167,34 @@ export function createNeed(app, cls = "") {
 
 // the folders of the start screen: designs by direction folder (a tile with the newest designs), a click opens the folder.
 // dirs = directionDirs() of lib.js; the label of a folder is its direction (several directions in one folder - the folder name)
-export const PREVIEWS = 4;
+export const PREVIEWS = 8;   // a strip shows only the ones that fit whole (fitStrip): a wide window fits more phones than pages
+// the format of a preview until its picture is there: a page is its first screen, 16:10
+export const DEFAULT_AR = 1.6;
+// the rows of designs inside a folder (as in a photo gallery): each row is one height, each design as wide as its format;
+// a row is filled until it reaches the width, then scaled down to fit it (never above 1.25 of the target height); the last row keeps the target.
+// ars: the width/height of each design; returns [{items: [index], h}]
+export function justify(ars, width, gap, target) {
+  const rows = [];
+  let row = [], sum = 0;
+  ars.forEach((ar, i) => {
+    row.push(i);
+    sum += ar;
+    if (sum * target + gap * (row.length - 1) >= width) { rows.push({ items: row, h: Math.min(target * 1.25, (width - gap * (row.length - 1)) / sum) }); row = []; sum = 0; }
+  });
+  if (row.length) rows.push({ items: row, h: target });
+  return rows;
+}
+// how many previews of a strip fit whole (in order: the first that does not fit ends the strip)
+export function fitting(ars, width, height, gap) {
+  let x = 0, n = 0;
+  for (const ar of ars) {
+    const w = height * ar;
+    if (x + w > width + 0.5) break;
+    x += w + gap;
+    n++;
+  }
+  return n;
+}
 // the folder of another machine: the two common folders arrive as keys (that machine may speak another language), the rest as names
 export const peerDirName = (dir) => (isServiceKey(dir) ? t("folder_service") : isDesignerKey(dir) ? t("folder_designer") : dir || t("folder_none"));
 export const folderTitle = (key, dirs = [], tasks = [], lay = null) => (isServiceKey(key) ? t("folder_service") : isDesignerKey(key) ? t("folder_designer") : isSubKey(key) ? (lay && lay.names.get(key)) || readableSlug(projectOfKey(key) || kindOfKey(key)) : isNameKey(key) ? nameOfKey(key) : key ? ((dirs.find((d) => d.key === key) || {}).label || key.split("/").pop()) : t("folder_none"));
@@ -338,7 +365,28 @@ export function createDashboard(app) {
   const root = el("div", "hdd");
   const page = el("div", "hdd-page");
 
-  const head = el("h1", "hdd-h1");
+  // the breadcrumbs "Hub Design / folder": the place open now is the heading, the ones above it lead there
+  const crumbs = el("nav", "hdd-crumbs");
+  let crumbSig = null, crumbGo = [];
+  function paintCrumbs(trail) {
+    setAttr(crumbs, "aria-label", t("crumbs"));
+    const all = [{ label: t("title"), title: t("title") }, ...trail];
+    const sig = JSON.stringify(all);
+    if (sig === crumbSig) return;   // rebuilt only on a change: paint runs on every snapshot
+    crumbSig = sig;
+    const nodes = [];
+    all.forEach((x, i) => {
+      if (i) { const sep = el("span", "hdd-sep", "/"); sep.setAttribute("aria-hidden", "true"); nodes.push(sep); }
+      if (i === all.length - 1) { const h = el("h1", "hdd-h1", x.label); h.title = x.title; nodes.push(h); return; }
+      const b = el("button", "hdd-up", x.label);
+      b.type = "button";
+      b.title = x.title;
+      b.addEventListener("click", () => crumbGo[i] && crumbGo[i]());
+      nodes.push(b);
+    });
+    crumbs.replaceChildren(...nodes);
+  }
+  const toTop = () => { S.peer = null; S.pdir = null; S.folder = null; S.sub = null; paint(); };
   const tabs = el("div", "hdd-tabs");
   const tabBtns = TABS.map((id) => {
     const b = el("button", "hdd-tab");
@@ -371,8 +419,11 @@ export function createDashboard(app) {
   bTidy.addEventListener("click", () => tidyRun());
   const tools = el("div", "hdd-tools");
   tools.append(searchBox, ...(org && org.tidy ? [bTidy] : []), bView, bSort, bMore);
+  // the head: where the owner is on the left, the tools on the right; the tabs below it
+  const whead = el("div", "hdd-whead");
+  whead.append(crumbs, tools);
   const bar = el("div", "hdd-bar");
-  bar.append(tabs, tools);
+  bar.append(tabs);
 
   const pathIn = el("input", "hdd-path");
   pathIn.addEventListener("keydown", (e) => { if (e.key === "Enter" && pathIn.value.trim()) app.openPath(pathIn.value); });
@@ -401,18 +452,75 @@ export function createDashboard(app) {
   new ResizeObserver(fade).observe(presets);
 
   const need = createNeed(app);
-  const crumb = el("div", "hdd-crumb");
-  crumb.hidden = true;
-  const back = el("button", "hdd-back");
-  back.type = "button";
-  back.addEventListener("click", () => { if (S.peer !== null && S.pdir !== null) S.pdir = null; else if (S.peer === null && S.sub !== null) S.sub = null; else { S.peer = null; S.folder = null; S.sub = null; } paint(); });
-  const cname = el("span", "hdd-cname");
-  crumb.append(back, cname);
   const folders = el("div", "hdd-folders");
   const files = el("div", "hdd-files");
   const empty = el("div", "hdd-empty");
   const others = el("div", "hdd-peers");
-  page.append(head, need.node, bar, pathIn, presets, crumb, folders, files, empty, others);
+  page.append(whead, need.node, bar, pathIn, presets, folders, files, empty, others);
+  // the format of a design is the one of its shot (a page - its first screen, a phone - its screen): a preview shows it whole, never cropped
+  const shotOfCard = new WeakMap();   // card node -> its shot box
+  function formatOf(img, box) {
+    img.addEventListener("load", () => {
+      if (!img.naturalWidth || !img.naturalHeight) return;
+      const ar = String(Math.round((img.naturalWidth / img.naturalHeight) * 1000) / 1000);
+      if (box.dataset.ar === ar) return;
+      box.dataset.ar = ar;
+      if (box.style && box.style.setProperty) box.style.setProperty("--ar", ar);
+      relayout();
+    });
+  }
+  const arOf = (box) => Number(box && box.dataset && box.dataset.ar) || DEFAULT_AR;
+  const css = (node) => (typeof getComputedStyle === "function" ? getComputedStyle(node) : null);
+  const px = (v, d) => { const n = parseFloat(v); return Number.isFinite(n) ? n : d; };
+  // a strip of a folder row shows the newest designs that fit in it whole, in order; the rest are left out, not cut
+  function fitStrip(strip, boxes) {
+    const W = strip.clientWidth, H = strip.clientHeight;
+    if (!W || !H) return;
+    const gap = px(css(strip)?.columnGap, 8);
+    const n = fitting(boxes.map(arOf), W, H, gap);
+    boxes.forEach((b, i) => b.classList.toggle("hdd-out", i >= n));
+  }
+  // the designs of an open folder: justified rows, every card in its own format at the height of its row
+  function justifyGrid(grid) {
+    const nodes = [...grid.children].filter((n) => shotOfCard.has(n));
+    const clear = () => { for (const n of nodes) { n.style.width = ""; n.style.marginRight = ""; shotOfCard.get(n).style.height = ""; } };
+    if (S.list || grid.hidden) { clear(); return; }
+    const st = css(grid);
+    const W = grid.clientWidth - px(st?.paddingLeft, 0) - px(st?.paddingRight, 0);
+    if (!st || W <= 0) return;
+    const gap = px(st.columnGap, 16);
+    const target = px(st.getPropertyValue("--hdd-row"), 340);
+    const ars = nodes.map(arOf);
+    for (const row of justify(ars, W, gap, target)) {
+      let used = gap * (row.items.length - 1);
+      row.items.forEach((i) => {
+        const w = Math.floor(row.h * ars[i]);
+        used += w;
+        nodes[i].style.width = w + "px";
+        nodes[i].style.marginRight = "";
+        shotOfCard.get(nodes[i]).style.height = Math.round(row.h) + "px";
+      });
+      // the rest of a full row is taken by the last card's margin: the next card starts a new row, as laid out here
+      const last = nodes[row.items[row.items.length - 1]];
+      const rest = Math.floor(W - used);
+      if (rest > 0) last.style.marginRight = rest + "px";
+    }
+  }
+  function layout() {
+    for (const tl of tiles.values()) fitStrip(tl.strip, tl.cells.map((c) => c.firstChild).filter(Boolean));
+    for (const tl of ptiles.values()) fitStrip(tl.strip, tl.cells.filter((c) => !c.shot.hidden).map((c) => c.shot));
+    justifyGrid(files);
+    for (const [key, h] of holders) if (key.startsWith("b:")) justifyGrid(h.grid);
+  }
+  let laying = false;
+  function relayout() {
+    if (laying) return;
+    laying = true;
+    const run = () => { laying = false; layout(); };
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(run);
+    else setTimeout(run, 0);
+  }
+  new ResizeObserver(() => relayout()).observe(root);
   // a design of another machine opens as a picture over the dashboard: the file and the canvas are there
   const lb = el("div", "hdd-lb");
   lb.hidden = true;
@@ -669,6 +777,8 @@ export function createDashboard(app) {
       img.alt = "";
       const none = el("span", "hdd-pnone");
       shot.append(img, none);
+      formatOf(img, node);
+      shotOfCard.set(node, shot);
       const name = el("span", "hdd-name");
       const badge = el("span", "hdd-badge");
       const text = el("span", "hdd-mtext");
@@ -696,13 +806,15 @@ export function createDashboard(app) {
     const shots = el("span", "hdd-fshots");
     const cells = Array.from({ length: PREVIEWS }, () => {
       const c = el("span", "hdd-fcell");
+      const shot = el("span", "hdd-shot hdd-tshot");
       const img = el("img", "hdd-pimg");
-      img.loading = "lazy";
       img.alt = "";
-      img.hidden = true;
-      c.append(img);
+      shot.hidden = true;
+      shot.append(img);
+      formatOf(img, shot);
+      c.append(shot);
       shots.append(c);
-      return { img, src: "" };
+      return { img, shot, src: "" };
     });
     const icon = el("span", "hdd-ficon");
     icon.innerHTML = FOLDER;
@@ -713,9 +825,9 @@ export function createDashboard(app) {
     const body = el("span", "hdd-fbody");
     body.append(icon, text);
     const check = mkCheck();
-    node.append(shots, body);
+    node.append(body, shots);
     if (check) node.append(check);
-    tl = { node, cells, name, count, check };
+    tl = { node, cells, name, count, check, strip: shots };
     node.addEventListener("click", () => pick(tl));
     ptiles.set(key, tl);
     return tl;
@@ -729,8 +841,9 @@ export function createDashboard(app) {
       const it = top[i];
       const src = it && it.shot ? app.peerShot(peer.machine, it.shot) + "&v=" + encodeURIComponent(it.stamp || it.last || "") : "";
       if (c.src !== src) { c.src = src; if (src) c.img.src = src; else c.img.removeAttribute("src"); }
-      if (c.img.hidden === !!src) c.img.hidden = !src;
+      setHidden(c.shot, !src);
     });
+    relayout();
   }
   // the containers of the area of other machines live as long as the dashboard: a rebuilt container takes its tiles out of the page (and they play their entrance again)
   const holders = new Map();
@@ -744,7 +857,7 @@ export function createDashboard(app) {
     node.append(h, grid);
     return { node, h, grid };
   });
-  let backLabel = "";   // where "back" leads from the open place: the folder above, or all the folders
+  let peerCrumb = null;   // the open machine folder (and its direction) for the crumbs; set by paintPeers
   // returns how many cards and tiles of other machines are shown
   function paintPeers() {
     const list = (S.folder === null && S.sub === null && app.peers && app.peers()) || [];
@@ -760,15 +873,8 @@ export function createDashboard(app) {
       pv = peerView(peerRows(open.items || [], { tab: S.tab, q: S.q }), { dir: S.pdir, q: S.q });
       if (S.pdir !== null && !pv.rows.length) { S.pdir = null; pv = peerView(peerRows(open.items || [], { tab: S.tab, q: S.q }), { q: S.q }); }
     }
-    // the bar: inside a machine folder (and its direction) the owner sees where he is and how to go up
-    if (open) {
-      setHidden(crumb, false);
-      setText(back, "\u2190 " + (S.pdir !== null ? hubName : t("crumb_all")));
-      setText(cname, S.pdir !== null ? (peerDirName(S.pdir)) : hubName);
-      setTitle(cname, hubName);
-    } else {
-      setText(back, "\u2190 " + backLabel);   // set here only: paint() setting it too made it flip on every snapshot inside a machine
-    }
+    // the crumbs: inside a machine folder (and its direction) the owner sees where he is and how to go up
+    peerCrumb = open ? { hub: hubName, dir: S.pdir !== null ? peerDirName(S.pdir) : null } : null;
     // the folders of the machines: one tile each, as long as nothing is searched and no machine is open
     const tilesOnly = !open && !S.q.trim();
     const blocks = (open ? [open] : list).map((peer) => {
@@ -866,6 +972,7 @@ export function createDashboard(app) {
     let c = cards.get(key);
     if (c) return c;
     const { shot, img } = shotOf(path, "hdd-shot hdd-tshot");
+    formatOf(img, shot);
     c = { path, node: shot, shot, img, visible: false };
     cards.set(key, c);
     seen.observe(shot);
@@ -880,6 +987,8 @@ export function createDashboard(app) {
     node.dataset.path = f.path;
     node.title = f.path;
     const { shot, img } = shotOf(f.path, "hdd-shot");
+    formatOf(img, node);
+    shotOfCard.set(node, shot);
     const tile = el("span", "hdd-tile");
     tile.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M 12 2 C 6.241 2 1.6193906 6.8668906 2.0253906 12.712891 C 2.3923906 18.001891 7.0056406 22 12.306641 22 L 13 22 C 14.105 22 15 21.105 15 20 L 15 17 C 15 15.895 15.895 15 17 15 L 20 15 C 21.105 15 22 14.105 22 13 L 22 12.306641 C 22 7.0056406 18.002844 2.3923906 12.714844 2.0253906 C 12.474844 2.0083906 12.236 2 12 2 z M 12 4 C 12.19 4 12.381219 4.0065313 12.574219 4.0195312 C 16.738219 4.3085313 20 7.9486406 20 12.306641 L 20 13 L 17 13 C 14.794 13 13 14.794 13 17 L 13 20 L 12.306641 20 C 7.9486406 20 4.3075312 16.737219 4.0195312 12.574219 C 3.8635312 10.324219 4.6194375 8.1839219 6.1484375 6.5449219 C 7.6794375 4.9039219 9.758 4 12 4 z M 12.5 5 A 1.5 1.5 0 0 0 11 6.5 A 1.5 1.5 0 0 0 12.5 8 A 1.5 1.5 0 0 0 14 6.5 A 1.5 1.5 0 0 0 12.5 5 z M 8.5 6 A 1.5 1.5 0 0 0 7 7.5 A 1.5 1.5 0 0 0 8.5 9 A 1.5 1.5 0 0 0 10 7.5 A 1.5 1.5 0 0 0 8.5 6 z M 16.5 7 A 1.5 1.5 0 0 0 15 8.5 A 1.5 1.5 0 0 0 16.5 10 A 1.5 1.5 0 0 0 18 8.5 A 1.5 1.5 0 0 0 16.5 7 z M 6.5 10 A 1.5 1.5 0 0 0 5 11.5 A 1.5 1.5 0 0 0 6.5 13 A 1.5 1.5 0 0 0 8 11.5 A 1.5 1.5 0 0 0 6.5 10 z M 10 14 A 2 2 0 0 0 8 16 A 2 2 0 0 0 10 18 A 2 2 0 0 0 12 16 A 2 2 0 0 0 10 14 z"/></svg>';
     const name = el("span", "hdd-name", nameOf(f.path));
@@ -900,7 +1009,7 @@ export function createDashboard(app) {
     load(c);
     return c;
   }
-  // a folder tile: up to PREVIEWS of the newest designs (2x2) and the name of the direction
+  // a folder row: the name of the direction and a strip of up to PREVIEWS of the newest designs, each in its own format
   const tiles = new Map();   // folder key -> {node, cells, name, count}
   const FOLDER = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M 4 4 C 2.9057453 4 2 4.9057453 2 6 L 2 18 C 2 19.094255 2.9057453 20 4 20 L 20 20 C 21.094255 20 22 19.094255 22 18 L 22 8 C 22 6.9057453 21.094255 6 20 6 L 12 6 L 10 4 L 4 4 z M 4 6 L 9.171875 6 L 11.171875 8 L 20 8 L 20 18 L 4 18 L 4 6 z"/></svg>';
   function tile(key) {
@@ -920,10 +1029,10 @@ export function createDashboard(app) {
     const body = el("span", "hdd-fbody");
     body.append(icon, text);
     const check = mkCheck();
-    node.append(shots, body);
+    node.append(body, shots);
     if (check) node.append(check);
     node.addEventListener("click", () => { if (S.folder !== null && isSubKey(key)) S.sub = key; else { S.folder = key; S.sub = null; } paint(); });
-    tl = { node, cells, name, count, check };
+    tl = { node, cells, name, count, check, strip: shots };
     tiles.set(key, tl);
     return tl;
   }
@@ -944,11 +1053,7 @@ export function createDashboard(app) {
     const inPeer = S.peer !== null;   // inside the folder of another machine its designs only: the own ones are hidden
     const v = inPeer ? { mode: "files", rows: [], subs: [] } : view(rows, dirs, { folder: S.folder, sub: S.sub, q: S.q, taskRows: taskList, lay });
     const inFolder = S.folder !== null || S.sub !== null;
-    setHidden(crumb, !inFolder && !inPeer);
-    backLabel = S.sub !== null && S.folder !== null ? folderTitle(S.folder, dirs, taskList, lay) : t("crumb_all");
     const fullOf = (key) => folderTitle(key, dirs, taskList, lay);   // the tooltip is the name too: a path is never shown
-    if (S.sub !== null) { setText(cname, folderTitle(S.sub, dirs, taskList, lay)); setTitle(cname, fullOf(S.sub)); }
-    else if (S.folder !== null) { setText(cname, folderTitle(S.folder, dirs, taskList, lay)); setTitle(cname, fullOf(S.folder)); }
     // flat cards (a folder, a search or no direction folders at all)
     const list = v.mode === "files" ? v.rows : v.loose || [];
     items.clear();
@@ -991,6 +1096,18 @@ export function createDashboard(app) {
     setHidden(folders, !tnodes.length);
     setHidden(files, inPeer || !list.length);
     const peerCount = paintPeers();
+    // the crumbs "Hub Design / folder / sub": every step but the last leads up
+    const trail = [];
+    if (peerCrumb) {
+      trail.push({ label: peerCrumb.hub, title: peerCrumb.hub });
+      if (peerCrumb.dir !== null) trail.push({ label: peerCrumb.dir, title: peerCrumb.dir });
+      crumbGo = [toTop, () => { S.pdir = null; paint(); }];
+    } else {
+      if (S.folder !== null) trail.push({ label: fullOf(S.folder), title: fullOf(S.folder) });
+      if (S.sub !== null) trail.push({ label: fullOf(S.sub), title: fullOf(S.sub) });
+      crumbGo = [toTop, () => { S.sub = null; paint(); }];
+    }
+    paintCrumbs(trail);
     // what the owner ticked is only what he sees: a design that left the screen (another folder, a search, deleted) is let go, so a delete never reaches what is out of sight
     const viewKey = [S.folder, S.sub, S.peer, S.pdir].join("|");
     if (viewKey !== lastView) { lastView = viewKey; S.sel.clear(); S.anchor = null; }
@@ -1004,11 +1121,11 @@ export function createDashboard(app) {
     setText(empty, inFolder && !S.q.trim() && S.tab === "all" ? t("empty_folder") : S.q.trim() || S.tab !== "all" ? t("empty_found") : t("empty_none"));
     for (const c of cards.values()) load(c);   // the edit time of a design changed - its new shot
     folders.classList.toggle("list", S.list);
+    relayout();
   }
   function paint() {
     // static texts are set here, not at creation: the hub language is read at use time
     // every write here only when the value changed: this runs on every snapshot of the hub
-    setText(head, t("title"));
     if (search.placeholder !== t("search_ph")) search.placeholder = t("search_ph");
     if (pathIn.placeholder !== t("path_ph")) pathIn.placeholder = t("path_ph");
     setText(bTidy, t("tidy"));
