@@ -1550,7 +1550,7 @@ function build(root) {
   const chat = el("div", "hd-chat");
   const list = el("div", "hd-comments");
   const card = el("div", "hd-card");
-  const lane = createLaneAsk({ hub, hubName: () => hubName((hub.snapshot() || {}).sessions) });   // "turn the edit lane on?" once
+  const lane = createLaneAsk({ hub });   // "turn the edit lane on?" once
   const need = createNeed({ hub, install }, "chat");   // no recipient in the hub — not silently into the void: the same banner
   const chips = el("div", "hd-chips");
   const ownTransport = hub.capabilities?.composerTransport === 1 && hub.send;

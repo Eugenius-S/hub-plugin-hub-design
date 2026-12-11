@@ -33,8 +33,10 @@ test("lane: the ux-ui-designer key wins when the hub offers it, the designer key
     post: async (path, body) => { posts.push([path, body]); return { error: "no" }; },
   };
   const m = new Map();
-  const a = createLaneAsk({ hub, hubName: () => "hub", store: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) } });
+  const a = createLaneAsk({ hub, store: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) } });
   await a.answer("yes");
   assert.deepEqual(posts[0], ["/api/settings/set", { key: UX, value: NAME }]);
-  assert.match(posts[1][1].text, /"ux-ui-designer": "hd-edits"/);
+  assert.equal(posts.length, 1);   // the refusal goes to the page, not to a session
+  assert.equal(a.state.key, UX);
+  assert.equal(a.state.err, "no");
 });

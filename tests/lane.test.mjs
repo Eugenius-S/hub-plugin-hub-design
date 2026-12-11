@@ -89,20 +89,49 @@ test("lane: Yes writes design_lane.designer through the settings whitelist and t
   assert.equal(st.getItem(NO_KEY), null);
 });
 
-test("lane: Yes on a hub that refuses the setting asks the hub to turn it on, once", async () => {
+test("lane: a refusing hub - the banner shows its words and where to set it by hand, no message goes to any session", async () => {
   const { S, hub } = fake({ refuse: true });
-  const a = createLaneAsk({ hub, store: store(), hubName: () => "hub" });
+  const a = createLaneAsk({ hub, store: store() });
   a.paint();
   await btn(a.node, "yes").listeners.click();
+  assert.deepEqual(S.posts, [["/api/settings/set", { key: KEY, value: NAME }]]);   // only the settings call: nothing to /api/send
+  assert.equal(a.node.hidden, false);                                              // an explicit error state, not a silent one
+  const shown = texts(a.node);
+  assert.match(shown, /did not let the plugin turn it on: not in the whitelist/);
+  assert.match(shown, /hub\.json/);
+  assert.match(shown, /"design_lane": \{"designer": "hd-edits"\}/);
+  assert.ok(btn(a.node, "yes") && !btn(a.node, "yes").disabled);                    // "Yes" is the retry
+});
+
+test("lane: after a refusal Yes tries again; when the hub lets it, the banner goes and the words disappear", async () => {
+  const { S, hub } = fake({ refuse: true });
+  const a = createLaneAsk({ hub, store: store() });
+  a.paint();
+  await btn(a.node, "yes").listeners.click();
+  assert.match(texts(a.node), /not in the whitelist/);
+  const post = hub.post;
+  hub.post = async (path, body) => { S.posts.push([path, body]); S.snap = snapOf(body.value); return { data: { ok: true } }; };   // the owner unlocked the setting
+  await btn(a.node, "yes").listeners.click();
+  assert.equal(a.node.hidden, true);
   assert.equal(S.posts.length, 2);
-  const [path, body] = S.posts[1];
-  assert.equal(path, "/api/send");
-  assert.equal(body.session, "hub");
-  assert.equal(body.action, true);
-  assert.match(body.text, /design_lane/);
-  assert.match(body.text, /hd-edits/);
-  assert.match(texts(a.node), /Asked the hub/);
-  assert.equal(btn(a.node, "yes"), undefined);                 // no second request
+  assert.ok(S.posts.every(([p]) => p === "/api/settings/set"));
+  hub.post = post;
+});
+
+test("lane: a refusal that is an object is shown in words too", async () => {
+  const { S, hub } = fake();
+  hub.post = async (path, body) => { S.posts.push([path, body]); return { error: { message: "locked by the owner" } }; };
+  const a = createLaneAsk({ hub, store: store() });
+  a.paint();
+  await btn(a.node, "yes").listeners.click();
+  assert.match(texts(a.node), /locked by the owner/);
+  assert.ok(S.posts.every(([p]) => p !== "/api/send"));
+});
+
+test("lane: the plugin never writes to the hub's session to go around a refusal", () => {
+  const src = readFileSync(new URL("../lane.js", import.meta.url), "utf8");
+  assert.ok(!/hub_text|action:\s*true/.test(src));
+  assert.ok(!/hub\.post\(\s*"\/api\/send"/.test(src));
 });
 
 test("lane: No is remembered and never asked again, nothing is written", async () => {
