@@ -150,17 +150,42 @@ class Token(unittest.TestCase):
     def creds(self, exp):
         return json.dumps({"designOauth": {"accessToken": "SECRET-T", "expiresAt": exp}, "claudeAiOauth": {"accessToken": "other"}})
 
+    def setUp(self):
+        # Nothing here may touch the real home folder: HOME points into a temp folder, and opening the real
+        # ~/.claude/.credentials.json (resolved before the patch) fails the test.
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.real = os.path.normcase(os.path.realpath(os.path.join(os.path.expanduser("~"), ".claude", ".credentials.json")))
+        real_open = open
+
+        def guarded(file, *a, **k):
+            if isinstance(file, (str, bytes, os.PathLike)) and os.path.normcase(os.path.realpath(os.fsdecode(file))) == self.real:
+                raise AssertionError("the test touched the real credentials file")
+            return real_open(file, *a, **k)
+
+        env = {"HOME": self.tmp.name, "USERPROFILE": self.tmp.name}
+        for patch in (mock.patch.dict(os.environ, env), mock.patch("builtins.open", guarded)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
     def test_valid(self):
-        with mock.patch.object(cdpull, "_creds_from_keychain", return_value=self.creds(4102444800000)):
+        with mock.patch.object(cdpull, "_creds_from_keychain", return_value=self.creds(4102444800000)), mock.patch.object(cdpull, "_creds_from_file", return_value=None):
             self.assertEqual(cdpull.token(), "SECRET-T")
 
     def test_expired_says_how_to_sign_in_and_never_the_token(self):
-        with mock.patch.object(cdpull, "_creds_from_keychain", return_value=self.creds(1000)):
+        with mock.patch.object(cdpull, "_creds_from_keychain", return_value=self.creds(1000)), mock.patch.object(cdpull, "_creds_from_file", return_value=None):
             with self.assertRaises(cdpull.Fail) as e:
                 cdpull.token()
         self.assertEqual(e.exception.code, 3)
         self.assertIn("design-login", str(e.exception))
         self.assertNotIn("SECRET-T", str(e.exception))
+
+    def test_file_is_read_from_the_fake_home_only(self):
+        os.makedirs(os.path.join(self.tmp.name, ".claude"))
+        with open(os.path.join(self.tmp.name, ".claude", ".credentials.json"), "w", encoding="utf-8") as f:
+            f.write(self.creds(4102444800000))
+        with mock.patch.object(cdpull, "_creds_from_keychain", return_value=None):
+            self.assertEqual(cdpull.token(), "SECRET-T")
 
     def test_file_when_no_keychain_and_none_at_all(self):
         with mock.patch.object(cdpull, "_creds_from_keychain", return_value=None), mock.patch.object(cdpull, "_creds_from_file", return_value=self.creds(4102444800000)):
