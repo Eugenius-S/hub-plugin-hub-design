@@ -57,7 +57,7 @@ Move, resize, text and tweaks are written by Hub Design into the `.html` itself,
 - **A copy.** Before the first write a `<name>.r<N>.html` is put next to the file: the file as it was (N is the round number). If you undo a hand edit, the file returns to the copy on disk.
 - **The author is busy: no writing.** While the specialist editing the design is busy, the write waits and retries every 5 s; when the author finishes, it is written. If somebody else managed to edit the file, the write does not overwrite it: the frame is re-read and the item stays a draft.
 - **What you see.** In "Comments" a written edit carries the "in the file" mark. In the message to the designer such items are marked "already in the file", plus the path of the copy: the look is right, keep it, and do not touch the copy.
-- Writing goes only into HTML from the working folders of sessions and projects, only for a request from the hub page, at most 2 MiB.
+- Writing goes only into HTML from the working folders of sessions and projects (and from the folders of hub.json `files.roots`, e.g. Hub tmp and Hub work, which the Files page already offers; they are shown and written, but never a place to move designs into), only for a request from the hub page, at most 2 MiB.
 
 ### Guides, undo, text colours
 

@@ -92,7 +92,7 @@ def config():
         return {}
 
 
-_roots = {"at": 0.0, "list": [], "seen": set()}
+_roots = {"at": 0.0, "list": [], "inside": [], "seen": set()}
 REG = None   # registry.Registry of the designs ever made (set in main)
 FETCH = fetcher.Fetcher(lambda: styles.target(config(), state_dir()))   # fills the style library from the links of the settings (fetcher.py)
 FETCH_BODY = 16 * 1024   # request body of /__canvas/fetch
@@ -122,10 +122,18 @@ def ctl():
     return _ctl["ctl"]
 
 
-def roots():
-    """Folders we may serve from: the working folders of the hub sessions and the project folders from hub.json. Never a disk root."""
+def files_roots():
+    """The folders of hub.json files.roots (a dict name -> path, or a list of paths), with ~ opened."""
+    raw = (config().get("files") or {}).get("roots")
+    vals = list(raw.values()) if isinstance(raw, dict) else raw if isinstance(raw, list) else []
+    return [os.path.expanduser(v) for v in vals if isinstance(v, str) and v.strip()]
+
+
+def roots(inside=False):
+    """Folders we may serve from: the working folders of the hub sessions, the project folders and the Files roots from hub.json. Never a disk
+    root. inside=True: without the Files roots - the folders a design may be moved into."""
     if time.time() - _roots["at"] < ROOTS_TTL:
-        return _roots["list"]
+        return _roots["inside"] if inside else _roots["list"]
     # folders where sessions have been are not forgotten: the journal is not always readable under load - without this, files turned "outside the folders" for 15 s
     found = _roots["seen"]
     try:
@@ -143,8 +151,14 @@ def roots():
         real = os.path.realpath(r)
         if os.path.isdir(real) and os.path.dirname(real) != real:
             out.append(real)
-    _roots.update(at=time.time(), list=sorted(out))
-    return out
+    # the folders the hub's Files page already offers (hub.json files.roots, e.g. Hub tmp / Hub work): a design may be shown from there,
+    # but they are not a place to move designs into (organize gets `inside` without them)
+    shown = []
+    for real in map(os.path.realpath, files_roots()):
+        if os.path.isdir(real) and os.path.dirname(real) != real and real not in out:
+            shown.append(real)
+    _roots.update(at=time.time(), list=sorted(out + shown), inside=sorted(out))
+    return out + shown if not inside else out
 
 
 def work_folders():
@@ -156,7 +170,7 @@ def work_folders():
 
 def organize_ctx():
     """What organize.py needs: the designs we serve, the folders that are never moved whole, the folders anything may go into."""
-    return organize.Ctx(allowed, work_folders(), roots())
+    return organize.Ctx(allowed, work_folders(), roots(inside=True))
 
 
 def move_targets():

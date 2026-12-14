@@ -274,6 +274,31 @@ class Server(unittest.TestCase):
             server._roots["at"] = 0
 
 
+    def test_files_roots_of_hub_json_are_served_but_are_not_a_move_target(self):
+        shown = os.path.join(TMP, "files-root")
+        os.makedirs(shown, exist_ok=True)
+        with open(os.path.join(shown, "a.html"), "w") as f:
+            f.write("<p>a</p>")
+        base = os.path.join(os.path.realpath(OUT), "x.html")
+        cfg = os.environ["HUB_CONFIG"]
+        with open(cfg, encoding="utf-8") as f:
+            keep = f.read()
+        try:
+            for roots in ({"Hub tmp": shown, "Disk": os.path.splitdrive(shown)[0] + os.sep}, [shown]):
+                with open(cfg, "w", encoding="utf-8") as f:
+                    json.dump({**json.loads(keep), "files": {"roots": roots}}, f)
+                server._roots["at"] = 0
+                self.assertEqual(self.get(self.url(os.path.join(os.path.realpath(shown), "a.html")))[0].status, 200)
+                self.assertEqual(self.get(self.url(base))[0].status, 404)   # the neighbour folder is still outside
+                self.assertIn(os.path.realpath(shown), server.roots())
+                self.assertNotIn(os.path.splitdrive(os.path.realpath(shown))[0] + os.sep, server.roots())   # a disk root is never opened
+                self.assertNotIn(os.path.realpath(shown), server.organize_ctx().inside)
+                self.assertNotIn(os.path.realpath(shown), server.work_folders())
+        finally:
+            with open(cfg, "w", encoding="utf-8") as f:
+                f.write(keep)
+            server._roots["at"] = 0
+
     def size_file(self, name, text):
         path = os.path.join(os.path.realpath(SITE), name)
         with open(path, "w", encoding="utf-8") as f:
